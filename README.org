@@ -4,181 +4,239 @@
 [[https://www.gnu.org/licenses/gpl-3.0][https://img.shields.io/badge/License-GPL%20v3-blue.svg]]
 [[https://github.com/hubisan/org-files-db.el/actions/workflows/ci.yml][https://github.com/hubisan/org-files-db.el/actions/workflows/ci.yml/badge.svg]]
 
-This package is the Emacs client for [[https://github.com/hubisan/org-files-db][org-files-db]]. The ~orgfdb~ command line tool puts your Org files into a database (the index) and answers queries about their structure. With this package you run these queries from Emacs and select a result with the normal completion. Then you act on the result: you open it, insert a link to it, follow its link, or rename its file.
+Find anything in your Org files from Emacs. This package is the Emacs client for [[https://github.com/hubisan/org-files-db][org-files-db]]. The ~orgfdb~ command line tool keeps your Org files in a SQLite database (the index). You type a query, select a result with your normal completion, and act on it.
 
-* Requirements
+* Features
+:PROPERTIES:
+:CUSTOM_ID: features
+:END:
 
-- Emacs 29.3 or newer
-- The ~orgfdb~ executable, on your ~PATH~ or with an explicit path
-- Optional: [[https://github.com/oantolin/embark][Embark]], for actions on results and for the export of the filtered results. Enable it with ~org-files-db-embark-mode~, see [[#embark-integration][Embark integration]].
+- Query headings, files, links, and the files and directories on disk, with a small Lisp query language.
+- Search the text of headings and jump to the matched line.
+- Save queries as named views, with their own columns, sort order and action.
+- Show all results in a buffer, or export matched headings as an Org outline of links.
+- Act on a result: open it, insert a link to it, follow its link, or rename its file and update the links to it.
+- Rename or move a directory and update all ~file:~ links into it.
+- Query files outside the index (ad-hoc), for example the marked files in Dired.
+- Optional: Embark actions on results.
+
+#+begin_src emacs-lisp
+;; Open tasks that are due in the next 7 days or overdue
+(org-files-db-query '(headings (and (not (done)) (deadline :to 7))))
+
+;; Headings that contain a broken link
+(org-files-db-query '(headings (has-link (links (status "broken")))))
+
+;; Files with the tag "project", as a table in a buffer
+(org-files-db-show-query '(files (tags "project")))
+#+end_src
+
+* Contents
+:PROPERTIES:
+:CUSTOM_ID: contents
+:END:
+
+- [[#quick-start][Quick start]]
+- [[#commands][Commands]]
+- [[#actions][Actions]]
+- [[#customization][Customization]]
+- [[#usage][Usage]]: [[#queries][Queries]], [[#ad-hoc-queries][Ad-hoc queries]], [[#predefined-views][Predefined views]], [[#full-text-search][Full text search]], [[#result-buffer][Result buffer]], [[#outline-export][Outline export]], [[#renaming-or-moving-a-directory][Renaming or moving a directory]], [[#embark-integration][Embark integration]]
+- [[#reference][Reference]]: [[#command-reference][Command reference]], [[#action-reference][Action reference]]
+- [[#installation][Installation]]
+- [[#development][Development]]
 
 * Quick start
+:PROPERTIES:
+:CUSTOM_ID: quick-start
+:END:
 
-Tell Emacs where ~orgfdb~ and your configuration file are. A configuration has a name and points to an ~orgfdb~ configuration file. If you do not select a configuration, Emacs uses the default configuration.
+1. Install ~orgfdb~ and this package, see [[#installation][Installation]].
+2. Tell Emacs which ~orgfdb~ configuration file to use:
+   #+begin_src emacs-lisp
+   (setq org-files-db-configs '(("main" . "~/org/org-files-db.toml")))
+   (setq org-files-db-default-config "main")
+   #+end_src
+3. Run ~M-x org-files-db-check-setup~. Then run ~M-x org-files-db-query~, type ~(headings (not (done)))~ and press ~RET~. Select a heading and press ~RET~ to open it.
 
-#+begin_src emacs-lisp
-(require 'org-files-db)
+* Commands
+:PROPERTIES:
+:CUSTOM_ID: commands
+:END:
 
-(setq org-files-db-configs '(("main" . "~/org/org-files-db.toml")))
-(setq org-files-db-default-config "main")
-#+end_src
+Each name links to its entry in the [[#command-reference][reference]]. With a prefix argument (~C-u~), ~org-files-db-query~, ~org-files-db-show-query~, ~org-files-db-outline-query~ and the search commands ask for the configuration. The ad-hoc commands use the prefix argument to also search subdirectories. A view sets its configuration with ~:config~.
 
-Run ~M-x org-files-db-check-setup~. It makes sure that the executable and the configuration file exist, shows the version, and makes sure that Emacs can read the database.
+| Area             | Command                                           | What it does                                            |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Setup            | [[#org-files-db-check-setup][org-files-db-check-setup]]                          | Make sure that ~orgfdb~ and the configuration work      |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Queries          | [[#org-files-db-query][org-files-db-query]]                                | Run a query, select one result, run its action          |
+|                  | [[#org-files-db-query-ad-hoc][org-files-db-query-ad-hoc]]                         | The same for files and directories outside the index    |
+|                  | [[#org-files-db-query-results][org-files-db-query-results]]                        | Lisp: return the results as data                        |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Result buffer    | [[#org-files-db-show-query][org-files-db-show-query]]                           | Show all results of a query in a buffer                 |
+|                  | [[#org-files-db-show-query-ad-hoc][org-files-db-show-query-ad-hoc]]                    | The same for files and directories outside the index    |
+|                  | [[#org-files-db-results-refresh][org-files-db-results-refresh]]                      | Run the query of the buffer again (~g~)                 |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Search           | [[#org-files-db-search][org-files-db-search]]                               | Search titles and body text, open the matched line      |
+|                  | [[#org-files-db-search-title][org-files-db-search-title]]                         | Search only titles                                      |
+|                  | [[#org-files-db-search-body][org-files-db-search-body]]                          | Search only body text                                   |
+|                  | [[#org-files-db-search-ad-hoc][org-files-db-search-ad-hoc]]                        | Search files and directories outside the index          |
+|                  | [[#org-files-db-search-occurrences][org-files-db-search-occurrences]]                   | Lisp: return the matches as data                        |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Views            | [[#org-files-db-view][org-files-db-view]]                                 | Run a view, select one result                           |
+|                  | [[#org-files-db-show-view][org-files-db-show-view]]                            | Show all results of a view in a buffer                  |
+|                  | [[#org-files-db-outline-view][org-files-db-outline-view]]                         | Show the headings of a view as an outline               |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Outline export   | [[#org-files-db-outline-query][org-files-db-outline-query]]                        | Show the headings of a query as an outline              |
+|                  | [[#org-files-db-embark-export-outline][org-files-db-embark-export-outline]]                | Make an outline from the rows of a buffer (~o~)         |
+|                  | [[#org-files-db-outline-export-save][org-files-db-outline-export-save]]                  | Save the outline to a file (~C-x C-s~)                  |
+|                  | [[#org-files-db-outline-export][org-files-db-outline-export]]                       | Lisp: make an outline from result records               |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Directories      | [[#org-files-db-rename-directory][org-files-db-rename-directory]]                     | Rename or move a directory and update the links into it |
+|                  | [[#org-files-db-undo-rename-directory][org-files-db-undo-rename-directory]]                | Undo the last rename or move                            |
+|                  | [[#org-files-db-embark-rename-directory][org-files-db-embark-rename-directory]]              | The same from Embark (~M~), asks only for the new path  |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Background modes | [[#org-files-db-cache-mode][org-files-db-cache-mode]]                           | Prepare views with ~:cache t~ in advance                |
+|                  | [[#org-files-db-cache-mode][org-files-db-cache-start]], [[#org-files-db-cache-mode][org-files-db-cache-stop]] | Turn cache mode on or off                               |
+|                  | [[#org-files-db-cache-report][org-files-db-cache-report]]                         | Show the views that Emacs keeps in memory               |
+|                  | [[#org-files-db-watch-mode][org-files-db-watch-mode]]                           | Keep the index current with ~orgfdb~ watchers           |
+|                  | [[#org-files-db-watch-mode][org-files-db-watch-start]], [[#org-files-db-watch-mode][org-files-db-watch-stop]] | Turn watch mode on or off                               |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Embark           | [[#org-files-db-embark-mode][org-files-db-embark-mode]]                          | Add the Embark actions and the Embark export            |
+|------------------+---------------------------------------------------+---------------------------------------------------------|
+| Custom actions   | [[#org-files-db-current-config][org-files-db-current-config]]                       | Lisp: the configuration of the current action           |
+|                  | [[#org-files-db-current-presentation][org-files-db-current-presentation]]                 | Lisp: the results of the current action                 |
 
-Run ~M-x org-files-db-query~ and type a query at the prompt, for example:
+* Actions
+:PROPERTIES:
+:CUSTOM_ID: actions
+:END:
 
-#+begin_example
-(headings (not (done)))
-#+end_example
+An action is a function that Emacs runs with the selected result. Each name links to its entry in the [[#action-reference][reference]]. The key is the key in ~embark-act~.
 
-This query lists all headings that are not done. Select one heading with your completion interface (the default interface, Vertico, Icomplete or Fido) and press ~RET~ to open it. This is the same query from Lisp:
+| Action                                      | Key | What it does                                         |
+|---------------------------------------------+-----+------------------------------------------------------|
+| [[#org-files-db-actions-open-result][org-files-db-actions-open-result]]            | ~o~ | Open the result (the default action)                 |
+| [[#org-files-db-actions-open-directory][org-files-db-actions-open-directory]]         | ~d~ | Open the directory of the result in Dired            |
+| [[#org-files-db-actions-open-link-target][org-files-db-actions-open-link-target]]       | ~t~ | Open the target of a link result                     |
+| [[#org-files-db-actions-follow-heading-link][org-files-db-actions-follow-heading-link]]    | ~l~ | Follow the first link of a heading                   |
+| [[#org-files-db-actions-follow-or-open-heading][org-files-db-actions-follow-or-open-heading]] | ~j~ | Follow the link in the headline, or open the heading |
+| [[#org-files-db-actions-insert-file-link][org-files-db-actions-insert-file-link]]       | ~f~ | Insert a ~file:~ link to a file result               |
+| [[#org-files-db-actions-insert-heading-link][org-files-db-actions-insert-heading-link]]    | ~h~ | Insert a link to a heading result                    |
+| [[#org-files-db-actions-rename-file][org-files-db-actions-rename-file]]            | ~r~ | Rename the file and update the links to it           |
 
-#+begin_src emacs-lisp
-(org-files-db-query '(headings (not (done))))
-#+end_src
+* Customization
+:PROPERTIES:
+:CUSTOM_ID: customization
+:END:
 
-* Configuration
+All options are in the customization group ~org-files-db~ (~M-x customize-group RET org-files-db~). The docstring of each option lists its values and gives an example. The links go to the section that explains the option.
 
-~org-files-db-executable~ is the command name or the path of ~orgfdb~. The default is ~"orgfdb"~.
+| Option                                   | Default                            | What it sets                                                                 |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-executable~                | ~"orgfdb"~                         | The command name or path of ~orgfdb~, see [[#installation][Installation]]                       |
+| ~org-files-db-configs~                   | ~nil~                              | The named ~orgfdb~ configuration files, see [[#configuration][Configuration]]                    |
+| ~org-files-db-default-config~            | ~nil~                              | The configuration that Emacs uses when you select none                       |
+| ~org-files-db-show-hidden~               | ~nil~                              | Include hidden entries in ~fs-files~ and ~fs-dirs~, see [[#queries][Queries]]              |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-heading-columns~           | TODO, priority, outline path, file | The default columns for ~headings~, see [[#columns][Columns]]                              |
+| ~org-files-db-file-columns~              | title and path                     | The default columns for ~files~                                              |
+| ~org-files-db-link-columns~              | type, target, source path, file    | The default columns for ~links~                                              |
+| ~org-files-db-fs-files-columns~          | name and directory                 | The default columns for ~fs-files~                                           |
+| ~org-files-db-fs-dirs-columns~           | name and directory                 | The default columns for ~fs-dirs~                                            |
+| ~org-files-db-heading-sort~              | ~nil~                              | The default sort order for ~headings~, see [[#sorting][Sorting]]                           |
+| ~org-files-db-file-sort~                 | ~nil~                              | The default sort order for ~files~                                           |
+| ~org-files-db-link-sort~                 | ~nil~                              | The default sort order for ~links~                                           |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-heading-action~            | ~org-files-db-actions-open-result~ | The action for ~headings~, see [[#actions][Actions]]                                       |
+| ~org-files-db-file-action~               | ~org-files-db-actions-open-result~ | The action for ~files~                                                       |
+| ~org-files-db-link-action~               | ~org-files-db-actions-open-result~ | The action for ~links~                                                       |
+| ~org-files-db-create-heading-id~         | ~nil~                              | Which identifier a heading link creates, see [[#org-files-db-actions-insert-heading-link][insert-heading-link]]             |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-views~                     | ~nil~                              | The named views, see [[#predefined-views][Predefined views]]                                        |
+| ~org-files-db-watch-startup-timeout~     | ~60~                               | The seconds that Emacs waits for a watcher (~nil~: no limit), see [[#watch-mode][Watch mode]] |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-search-input-style~        | ~words~                            | How the search reads the input, see [[#full-text-search][Full text search]]                         |
+| ~org-files-db-search-min-input~          | ~3~                                | The minimum length of the search input                                       |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-outline-export-ancestors~  | ~t~                                | Keep the ancestors of matched headings, see [[#outline-export][Outline export]]                   |
+| ~org-files-db-outline-export-children~   | ~nil~                              | Add child headings: ~nil~, ~children~ or ~subtree~                           |
+| ~org-files-db-outline-export-planning~   | ~t~                                | Copy the planning line                                                       |
+| ~org-files-db-outline-export-properties~ | ~nil~                              | Copy the property drawer of matched headings                                 |
+| ~org-files-db-outline-export-body~       | ~nil~                              | Copy the body text of matched headings                                       |
 
-~org-files-db-show-hidden~ controls visibility for ~fs-files~ and ~fs-dirs~. It defaults to ~nil~, so a leading dot in a name below a configured root hides that entry and its descendants. A configured root itself is visible, and an entry reached by another visible route is visible too. Set the option to ~t~ to include hidden entries.
+The cells use the faces of the group, for example ~org-files-db-todo~, ~org-files-db-tag~ or ~org-files-db-file-name~. They inherit from the related Org faces. ~org-files-db-search-match~ marks a search match and ~org-files-db-outline-match~ marks a matched heading in the outline.
 
-#+begin_src emacs-lisp
-(setq org-files-db-show-hidden t)
-#+end_src
+* Usage
+:PROPERTIES:
+:CUSTOM_ID: usage
+:END:
 
-A query or named view can override the setting with ~:show-hidden t~ or ~:show-hidden nil~. Omitting the keyword inherits ~org-files-db-show-hidden~. This feature requires an ~orgfdb~ version that supports ~--hidden~ for queries and registered views.
-
-~org-files-db-configs~ is an alist of named configurations. Each entry is ~(NAME . FILE)~. NAME is a unique name that is not empty. FILE is the path of an ~orgfdb~ configuration file. Use more than one entry if you keep separate indexes, for example one for work notes and one for private notes.
-
-~org-files-db-default-config~ is the name of the entry that Emacs uses when you select none. You must set it when ~org-files-db-configs~ is not empty.
-
-#+begin_src emacs-lisp
-(setq org-files-db-configs
-      '(("main" . "~/org/org-files-db.toml")
-        ("work" . "~/work/org-files-db.toml")))
-(setq org-files-db-default-config "main")
-#+end_src
-
-You can select a configuration for one call in three ways:
-
-- Call ~org-files-db-query~, ~org-files-db-show-query~, ~org-files-db-outline-query~, ~org-files-db-search~, ~org-files-db-search-title~, ~org-files-db-search-body~, ~org-files-db-rename-directory~ or ~org-files-db-check-setup~ with a prefix argument (~C-u~). Emacs then asks for a name from ~org-files-db-configs~.
-- From Lisp, give ~:config "work"~ to ~org-files-db-query~.
-- In a predefined view, set ~:config "work"~.
-
-The configuration files must exist and Emacs must be able to read them. Emacs shows an error for an entry that is not valid, for two entries with the same name, and for a default configuration that does not exist.
-
-* Queries
+** Queries
 :PROPERTIES:
 :CUSTOM_ID: queries
 :END:
 
-~M-x org-files-db-query~ reads a query as an Emacs Lisp form, runs it, and lets you select one result. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/query-language.org][query language reference]] describes the query language. A query starts with a target, which is ~headings~, ~files~, ~links~, ~fs-files~ or ~fs-dirs~. Conditions follow the target.
+A query starts with a target: ~headings~, ~files~, ~links~, ~fs-files~ or ~fs-dirs~. Conditions follow the target. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/query-language.org][query language reference]] lists all predicates. A query is a quoted form or a string.
 
 #+begin_src emacs-lisp
 (org-files-db-query '(headings (tags "public")))
 (org-files-db-query '(links (status "resolved")))
-(org-files-db-query '(files))
 (org-files-db-query '(fs-files (extension "pdf")))
 (org-files-db-query '(fs-dirs (name "projects")))
 #+end_src
 
-~fs-files~ searches indexed regular files and ~fs-dirs~ searches indexed directories, including configured roots and empty directories. They support name, path and parent filters. ~fs-files~ also supports an extension filter. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/query-language.org][query language reference]] lists the predicates.
+~fs-files~ finds the indexed regular files and ~fs-dirs~ the indexed directories, also the configured roots and empty directories. A leading dot in a name below a root hides the entry and its descendants, unless ~org-files-db-show-hidden~ is ~t~ or the query has ~:show-hidden t~. This needs an ~orgfdb~ that supports ~--hidden~.
 
-The query can be a quoted form or a string. The entry [[#org-files-db-query][org-files-db-query]] lists the keyword arguments. The sections below explain columns, sorting and row sources.
-
-** Ad-hoc queries
-:PROPERTIES:
-:CUSTOM_ID: ad-hoc-queries
-:END:
-
-Ad-hoc queries run on files and directories that the index does not know. ~orgfdb~ indexes them in memory for one run and writes nothing. All query targets work. This feature requires an ~orgfdb~ version that supports ~--source~ for ~query~ and ~search~.
-
-- [[#org-files-db-query-ad-hoc][org-files-db-query-ad-hoc]] selects one result.
-- [[#org-files-db-show-query-ad-hoc][org-files-db-show-query-ad-hoc]] shows the rows in a result buffer.
-- [[#org-files-db-search-ad-hoc][org-files-db-search-ad-hoc]] searches the text of the sources.
-
-The sources are the marked files in Dired (or the file or directory at point), else the file of the current buffer, else a file or directory that you read from the minibuffer. A prefix argument searches directories recursively. These commands always use the default configuration.
-
-From Lisp, pass ~:sources~ (a list of file and directory names) and ~:recursive~ to ~org-files-db-query~, ~org-files-db-query-results~ and ~org-files-db-show-query~:
-
-#+begin_src emacs-lisp
-(org-files-db-query '(headings (todo "NEXT")) :sources '("~/notes/todo.org"))
-(org-files-db-query '(fs-files (extension "pdf")) :sources '("~/Downloads") :recursive t)
-#+end_src
-
-The configuration only supplies the TODO keywords, link protocols and time zone. Without any configuration, ~orgfdb~ uses its built-in settings. ~org-files-db-show-hidden~ applies to ~fs-files~ and ~fs-dirs~.
-
-Limits of ad-hoc results:
-
-- Opening results and directories works. Links without a resolved target open as Org would open them from their file.
-- Actions that need the index stop with a message before any process starts: link insertion, outline export (also ~org-files-db-outline-query~ with ~:sources~), and file and directory rename.
-- There are no ad-hoc views, cache or watch mode.
-- Queries that need link resolution (such as ~status~, ~target~ or ~links-to~) fail in ~orgfdb~.
-- ~orgfdb~ reads the files from disk and does not see unsaved changes in buffers.
-- Ids of ad-hoc results are valid for one run only.
-
-** Columns
+*** Columns
 :PROPERTIES:
 :CUSTOM_ID: columns
 :END:
 
-~orgfdb~ formats the table of results. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/presentation.org][presentation reference]] lists the column names that you can use. A column is a list with the column name and its options:
+~orgfdb~ formats the table of results. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/presentation.org][presentation reference]] lists the column names. A column is a list with the column name and its options:
 
 #+begin_src emacs-lisp
 (org-files-db-query
  '(headings (not (done)))
  :columns '((todo-keyword :width (fixed 8))
             (outline-path :width (max 80))
-            (file-name :width (max 30))))
+            (file-name :width (max 30) :strip-extension t)))
 #+end_src
 
-- ~:width~ is ~auto~ (the width of the widest value), ~(max N)~ (automatic, but N characters at most) or ~(fixed N)~.
-- ~:truncate~ is ~(:position left|middle|right :marker STRING)~. It sets how ~orgfdb~ shortens a value that is too long.
-- ~:separator~, ~:include-root~ and ~:include-match~ change the outline path columns ~outline-path~, ~source-outline-path~ and ~target-outline-path~.
-- ~:abbreviate-home t~ shows paths in your home directory as =~/...= in the columns ~file-dir~ and ~file-path~. ~file-dir~ is the directory of the file, so you can show it next to ~file-name~ without the file name twice. Actions still use the full path.
-- ~:depth N~ shows only the first ~N~ directory components in the columns ~file-path~ and ~file-dir~, for example =~/memento/path/…/a.org= with ~:depth 2~ (components count after =~/= with ~:abbreviate-home t~). Searching still matches the complete path. It needs a version of ~orgfdb~ with this option.
-- ~:strip-extension t~ shows the name in the column ~file-name~ without its extension, for example ~notes~ for ~notes.org~. It needs a version of ~orgfdb~ with this option. Sorting and actions still use the full name.
+- ~:width~ is ~auto~ (the width of the widest value), ~(max N)~ or ~(fixed N)~.
+- ~:truncate~ is ~(:position left|middle|right :marker STRING)~. It sets how ~orgfdb~ shortens a long value.
+- ~:separator~, ~:include-root~ and ~:include-match~ change the outline path columns.
+- ~:abbreviate-home t~ shows paths as =~/...= in ~file-dir~ and ~file-path~.
+- ~:depth N~ shows only the first ~N~ directory components in ~file-dir~ and ~file-path~, for example =~/memento/path/…/a.org=.
+- ~:strip-extension t~ shows ~file-name~ without its extension.
 
-If you do not give ~:columns~, Emacs uses the default columns for the query target. Filesystem queries show ~file-name~ and ~file-dir~ by default. Set ~org-files-db-fs-files-columns~ and ~org-files-db-fs-dirs-columns~ to configure the defaults for filesystem file and directory queries separately. You can change the Org query columns with ~org-files-db-heading-columns~, ~org-files-db-file-columns~ and ~org-files-db-link-columns~.
+Searching, sorting and actions always use the complete value. ~:depth~ and ~:strip-extension~ need an ~orgfdb~ with these options. Without ~:columns~, Emacs uses the default columns of the target, see [[#customization][Customization]].
 
-#+begin_src emacs-lisp
-(setq org-files-db-fs-files-columns
-      '((file-name :width (max 40) :strip-extension t)
-        (file-path :width (max 100) :abbreviate-home t))
-      org-files-db-fs-dirs-columns
-      '((file-name :width (max 40))
-        (file-path :width (max 100) :abbreviate-home t)))
-#+end_src
-
-** Sorting
+*** Sorting
 :PROPERTIES:
 :CUSTOM_ID: sorting
 :END:
 
-~:sort~ is a list of columns. Each column can have ~:direction asc~ or ~:direction desc~. A sort column does not have to be a shown column.
+~:sort~ is a list of columns, each with ~:direction asc~ or ~:direction desc~. A sort column does not have to be a shown column. Filesystem queries can sort by ~file-name~, ~file-path~ and ~file-dir~. Without ~:sort~, Emacs uses the default sort order of the target. All defaults are ~nil~, which keeps the order of ~orgfdb~. An explicit ~:sort nil~ also keeps that order.
 
 #+begin_src emacs-lisp
-(org-files-db-query
- '(headings (not (done)))
- :sort '((priority :direction asc)
-         (outline-path :direction asc)))
+(org-files-db-query '(headings (not (done)))
+                    :sort '((priority :direction asc)
+                            (outline-path :direction asc)))
 #+end_src
 
-If you do not give ~:sort~, Emacs uses ~org-files-db-heading-sort~, ~org-files-db-file-sort~ or ~org-files-db-link-sort~ for the Org targets. All three are ~nil~ by default. Filesystem queries also keep the order that ~orgfdb~ returns by default. For filesystem queries, ~file-name~, ~file-path~ and ~file-dir~ can be used as sort columns. An explicit ~:sort nil~ keeps the ~orgfdb~ order, also when you set a default.
-
-** Row sources
+*** Row sources
 :PROPERTIES:
 :CUSTOM_ID: row-sources
 :END:
 
-Usually each heading or file that matches is one row. A row source makes one row for each entry of a list in the match. Give it as ~:row-source~, as a symbol or a string. It works for heading queries and for file queries.
+Usually each match is one row. A row source (~:row-source~) makes one row for each entry of a list in the match. It works for heading and file queries.
 
-- ~tags~: one row for each tag. The heading ~* BJJ :sport:kampf:~ becomes two rows, one for ~sport~ and one for ~kampf~. The ~tag~ column shows the tag of each row.
-- ~effective-properties~: one row for each property, also for inherited properties. The ~property-name~ and ~property-value~ columns show them.
-- ~keywords~: one row for each file keyword, for example ~#+title~. The ~keyword-name~ and ~keyword-value~ columns show them.
+- ~tags~: one row for each tag. The ~tag~ column shows it.
+- ~effective-properties~: one row for each property, also inherited ones. The ~property-name~ and ~property-value~ columns show it.
+- ~keywords~: one row for each file keyword, for example ~#+title~. The ~keyword-name~ and ~keyword-value~ columns show it.
 
-A match with an empty list gives no row. For example, with ~:row-source tags~, headings without tags are not in the result. Each row points to its heading or file, so an action opens the same place for all rows of one match.
+A match with an empty list gives no row. All rows of one match open the same place.
 
 #+begin_src emacs-lisp
 (org-files-db-query '(headings (todo))
@@ -187,16 +245,33 @@ A match with an empty list gives no row. For example, with ~:row-source tags~, h
                                (outline-path :width (max 80))))
 #+end_src
 
-** Faces
+** Ad-hoc queries
+:PROPERTIES:
+:CUSTOM_ID: ad-hoc-queries
+:END:
 
-Emacs shows the cells with the faces of the ~org-files-db~ customization group, for example ~org-files-db-todo~, ~org-files-db-tag~ or ~org-files-db-file-name~. These faces inherit from the related Org faces.
+An ad-hoc query runs on files and directories that are not in the index. ~orgfdb~ indexes them in memory for one run and writes nothing. All targets work. It needs an ~orgfdb~ that supports ~--source~.
 
-* Predefined views
+The ad-hoc commands take the marked files in Dired (or the file at point), else the file of the current buffer, else a file or directory that you type. A prefix argument also searches subdirectories. They always use the default configuration, which supplies only the TODO keywords, link protocols and time zone. From Lisp, give ~:sources~ and ~:recursive~ to ~org-files-db-query~, ~org-files-db-query-results~ or ~org-files-db-show-query~:
+
+#+begin_src emacs-lisp
+(org-files-db-query '(fs-files (extension "pdf")) :sources '("~/Downloads") :recursive t)
+#+end_src
+
+Limits:
+
+- Actions that need the index stop with a message before any process starts: link insertion, outline export, and file and directory rename.
+- There are no ad-hoc views, cache or watch mode.
+- Queries that need link resolution (~status~, ~target~, ~links-to~) fail.
+- ~orgfdb~ reads the files from disk and does not see unsaved changes.
+- The ids of ad-hoc results are valid for one run only.
+
+** Predefined views
 :PROPERTIES:
 :CUSTOM_ID: predefined-views
 :END:
 
-A view is a query with a name and its own columns, sort order and action. Define views in ~org-files-db-views~. Run a view with [[#org-files-db-view][org-files-db-view]], show it in a result buffer with [[#org-files-db-show-view][org-files-db-show-view]], or export its headings with [[#org-files-db-outline-view][org-files-db-outline-view]].
+A view is a query with a name and its own columns, sort order and action. Define views in ~org-files-db-views~:
 
 #+begin_src emacs-lisp
 (setq org-files-db-views
@@ -204,245 +279,150 @@ A view is a query with a name and its own columns, sort order and action. Define
          :query (headings (not (done)))
          :columns ((todo-keyword :width (fixed 8))
                    (outline-path :width (max 80)))
-         :sort ((priority :direction asc)
-                (outline-path :direction asc)))
+         :sort ((priority :direction asc)))
         ("work-links"
          :config "work"
          :query (links (status "resolved"))
          :action org-files-db-actions-open-link-target)
-        ("all-headings"
-         :query (headings)
-         :cache t)
-        ("pdf-files"
-         :query (fs-files (extension "pdf")))
-        ("project-directories"
-         :query (fs-dirs (name "projects")))))
+        ("next" :query (headings (todo "NEXT")) :display buffer)
+        ("all-headings" :query (headings) :cache t)))
 #+end_src
 
-A view is a name and these keys. Each key can occur one time:
+Each view has a unique name and these keys, each one time:
 
-- ~:query~ (required): the query
+- ~:query~ (required)
 - ~:config~: the configuration name. The default is ~org-files-db-default-config~.
-- ~:columns~, ~:sort~, ~:row-source~: the same as for ~org-files-db-query~, with the same defaults
-- ~:show-hidden~ sets visibility for filesystem queries and inherits ~org-files-db-show-hidden~ when omitted.
-- ~:action~: the action for this view, see [[#result-actions][Result actions]]
-- ~:cache~: ~t~ to use the cache, see [[#cache][Cache]]
-- ~:display~: ~buffer~ to show the view in a result buffer instead of in the minibuffer, see [[#result-buffer][Result buffer]]
+- ~:columns~, ~:sort~, ~:row-source~, ~:show-hidden~: the same as for ~org-files-db-query~
+- ~:action~: the action, see [[#actions][Actions]]
+- ~:display~: ~buffer~ shows the view in a [[#result-buffer][result buffer]] instead of the minibuffer
+- ~:cache~: ~t~ prepares the view in advance, see below
 
-Each view name must be unique. Emacs shows an error for a view that is not valid.
-
-** Cache
+*** Cache
 :PROPERTIES:
 :CUSTOM_ID: cache
 :END:
 
-~orgfdb~ prepares a view with ~:cache t~ in advance and keeps it current, so large results open faster. This works only while ~org-files-db-cache-mode~ is on. When the mode is off, each view runs as a normal query.
+While [[#org-files-db-cache-mode][org-files-db-cache-mode]] is on, ~orgfdb~ prepares each view with ~:cache t~ in advance and keeps it current. Emacs also keeps the completion candidates of these views, so they open at once. Emacs builds the candidates again when the index, the view definition or the date changes. To find out whether the index changed, Emacs runs one short ~orgfdb status~ call. Views without ~:cache t~ run as normal queries.
 
-Turn the mode on and off with [[#org-files-db-cache-mode][org-files-db-cache-mode]], [[#org-files-db-cache-start][org-files-db-cache-start]] and [[#org-files-db-cache-stop][org-files-db-cache-stop]]. When the mode starts, it prepares all views with ~:cache t~ and also starts watch mode.
+Cache mode reads the view definitions when it starts. Restart it after you change ~org-files-db-views~, ~org-files-db-configs~, the default configuration, or ~org-files-db-show-hidden~ for a cached filesystem view. The prepared views belong to the Emacs session. Emacs removes them when you stop cache mode or exit Emacs.
 
-Cache mode reads the view definitions when it starts. Restart cache mode after changing ~org-files-db-views~, ~org-files-db-configs~ or the default configuration. Restart it also when a cached filesystem view inherits ~org-files-db-show-hidden~ and you change that setting. The prepared views belong to the Emacs session that made them. Emacs removes them when you stop cache mode or exit Emacs.
-
-** Candidate cache
-
-While ~org-files-db-cache-mode~ is on, Emacs also keeps the completion candidates of each view with ~:cache t~, one entry for each view. When you open such a view again, it shows at once. So ~:cache t~ gives two things: the Emacs candidate cache and the view that ~orgfdb~ prepares.
-
-Emacs does not keep the candidates of views without ~:cache t~, and keeps no candidates while the mode is off. Emacs uses the kept candidates again until the index, the view definition or the date changes. To find out whether the index changed, Emacs runs one short ~orgfdb status~ call. The cache has no size limit. When you turn ~org-files-db-cache-mode~ off or on, Emacs empties the cache. [[#org-files-db-cache-report][org-files-db-cache-report]] shows the kept views.
-
-** Watch mode
+*** Watch mode
 :PROPERTIES:
 :CUSTOM_ID: watch-mode
 :END:
 
-~orgfdb~ keeps the index current while a watcher process runs. ~org-files-db-watch-mode~ makes sure that a watcher runs for each configuration in ~org-files-db-configs~. If a watcher already runs outside Emacs, Emacs uses it and does not stop it. Emacs stops the watchers that it started when you stop the mode or exit Emacs.
+~orgfdb~ keeps the index current while a watcher process runs. [[#org-files-db-watch-mode][org-files-db-watch-mode]] makes sure that a watcher runs for each configuration. Emacs uses a watcher that already runs outside Emacs and does not stop it. Emacs stops the watchers that it started when you stop the mode or exit Emacs.
 
-Turn the mode on and off with [[#org-files-db-watch-mode][org-files-db-watch-mode]], [[#org-files-db-watch-start][org-files-db-watch-start]] and [[#org-files-db-watch-stop][org-files-db-watch-stop]].
-
-~org-files-db-watch-startup-timeout~ is the number of seconds that Emacs waits until a watcher is ready. The default is 60. With ~nil~, Emacs waits without a limit.
-
-* Full text search
+** Full text search
 :PROPERTIES:
 :CUSTOM_ID: full-text-search
 :END:
 
-Full text search finds words in the titles and the body text of headings and opens the place of the match, not only its heading. Each candidate is one match: the heading, the file and line, and the matched line with the match highlighted. The commands are [[#org-files-db-search][org-files-db-search]] (titles and body text), [[#org-files-db-search-title][org-files-db-search-title]] and [[#org-files-db-search-body][org-files-db-search-body]].
+The search finds words in the titles and the body text of headings and opens the matched line. First you type the words and press ~RET~. Then you select one match. Each candidate shows the heading, the file and line, and the matched line with the match highlighted.
 
-Each word you type matches the start of a word, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A word does not match inside another word: ~zept~ does not find "Rezept". Use ripgrep for regular expressions or parts inside words.
+Each word matches the start of a word, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A heading matches when it contains all words. The lines with the most words come first. The input must have at least ~org-files-db-search-min-input~ characters.
 
-To also match inside words, set ~substring_search = true~ in the ~[search]~ section of the ~orgfdb~ configuration, run ~orgfdb rebuild~, and set ~org-files-db-search-input-style~ to ~substring~. Then ~zept~ finds "Rezept" and ~praam~ finds "Präambel". Each word needs at least 3 characters; shorter words are ignored. The extra index is about three times the size of the indexed text.
+~org-files-db-search-input-style~ changes how words match:
 
-Set ~org-files-db-search-input-style~ to ~fts~ to type a raw SQLite FTS5 expression instead: ~word~ (whole word only), ~pref*~ for a prefix, ~"two words"~ for a phrase, and ~AND~, ~OR~ and ~NOT~.
+- ~words~ (default): each word matches the start of a word.
+- ~substring~: each word also matches inside words, so ~zept~ finds "Rezept". The search ignores words with fewer than 3 characters. Set ~substring_search = true~ in the ~[search]~ section of the ~orgfdb~ configuration and run ~orgfdb rebuild~ first. The extra index is about three times the size of the text.
+- ~fts~: you type a raw SQLite FTS5 expression, for example ~pref*~, ~"two words"~, ~AND~, ~OR~ or ~NOT~.
 
-You first type the expression and press ~RET~. Then you select a match.
+The search needs ~fts5_enabled = true~ in the ~orgfdb~ configuration, and ~index_body_text = true~ for body text. Run ~orgfdb rebuild~ after you change them. It also needs an ~orgfdb~ with ~search --occurrences~.
 
-A heading matches when all words occur in its title or body, also on different lines. Of each matching heading, the search shows the lines with the most of your words, and lines with all words come first.
-
-The search starts only when the input has at least ~org-files-db-search-min-input~ characters (default ~3~). The face ~org-files-db-search-match~ marks the match.
-
-Search needs ~fts5_enabled = true~ in the ~orgfdb~ configuration, and ~index_body_text = true~ to find body text. Run ~orgfdb rebuild~ after you change them. Search needs an ~orgfdb~ with ~search --occurrences~.
-
-[[#org-files-db-search-ad-hoc][org-files-db-search-ad-hoc]] searches files and directories outside the index. [[#org-files-db-search-occurrences][org-files-db-search-occurrences]] returns the matches to your own Lisp code. Ad-hoc search needs an ~orgfdb~ that supports ~--source~ for ~search~.
-
-* Result actions
-:PROPERTIES:
-:CUSTOM_ID: result-actions
-:END:
-
-When you select a result, Emacs runs an action with it. The default action depends on the query target:
-
-- ~org-files-db-heading-action~ for ~headings~
-- ~org-files-db-file-action~ for ~files~
-- ~org-files-db-link-action~ for ~links~
-- ~org-files-db-actions-open-result~ for ~fs-files~ and ~fs-dirs~
-
-The default of the three options is ~org-files-db-actions-open-result~. A view can set a different action with ~:action~. One call of ~org-files-db-query~ can also set it with ~:action~. An action is a function that takes the selected result as its only argument.
-
-[[#action-reference][Action reference]] describes each action of the package, with its Embark key and an example.
-
-Some actions need more data than the list shows, for example the link actions and the rename action. These actions get the data from ~orgfdb~ when you run them. If ~orgfdb~ indexed the files again after Emacs made the list, the action stops with the message "Index changed, run the query again" and changes nothing. Then run the query again and select the result again.
-
-* Renaming or moving a directory
-:PROPERTIES:
-:CUSTOM_ID: renaming-or-moving-a-directory
-:END:
-
-[[#org-files-db-rename-directory][org-files-db-rename-directory]] renames a directory or moves it to a different parent directory. It also changes the ~file:~ links in the index that point into the directory. The command asks for the directory and for the new path. A name without a path keeps the directory in the same parent. If the parent of the new path does not exist, the command creates it. The rules below describe what the command changes.
-
-- In Dired, the default directory is the directory at point. On a file line, it is the directory that Dired shows. After the change, Emacs updates the Dired buffer that shows the parent.
-- With ~org-files-db-embark-mode~ on, ~M~ in the file action map (~embark-file-map~) runs [[#org-files-db-embark-rename-directory][org-files-db-embark-rename-directory]] on the directory at point or in the minibuffer.
-- The command changes links from files outside the directory to files inside it. These links keep their format, description, search option, and relative or absolute form. It also changes links to the directory itself.
-- Relative links between files inside the directory stay the same, unless they go through the directory name, for example ~../dir/file.org~. The command changes absolute links between files inside the directory.
-- When you move the directory to a different parent, the command also changes relative ~file:~ links from files inside the directory to files outside it. The links stay relative to the new location. Absolute links stay the same. A rename in the same parent does not change relative links.
-- The command gets the links from ~orgfdb~ and checks the state of the index. If the index changed, the command stops with "Index changed, run the query again" before it changes anything.
-- The command shows its plan in ~*org-files-db rename directory*~, similar to a diff. For each file, the plan shows each link with its line number, the old text as a removed line and the new text as an added line. After the changes, the plan lists the links that the command skips. Nothing changes until you confirm. If the text of a link is not the same as in the index, the command skips that link and counts it in the message.
-- The command stops if the new path exists or is inside the directory. It also stops if a buffer that visits an affected file, or a file inside the directory, has unsaved changes. Buffers that visit files inside the directory move with the directory.
-- If a step fails, the command restores the edited files and moves the directory back. The error message lists each change that the command did not undo.
-- The command does not check whether the directory is the root of a directory in your configuration. Do not move such a root.
-
-[[#org-files-db-undo-rename-directory][org-files-db-undo-rename-directory]] undoes the last rename or move of the Emacs session.
-
-* Result buffer
+** Result buffer
 :PROPERTIES:
 :CUSTOM_ID: result-buffer
 :END:
 
-You can show all rows in a read-only buffer instead of selecting one result in the minibuffer.
+A result buffer shows all rows in a read-only buffer instead of the minibuffer. ~org-files-db-show-query~, ~org-files-db-show-view~ and views with ~:display buffer~ make one. It does not need Embark. These keys work in the buffer:
 
-- [[#org-files-db-show-query][org-files-db-show-query]] shows the rows of a query in ~*org-files-db: query*~.
-- [[#org-files-db-show-query-ad-hoc][org-files-db-show-query-ad-hoc]] does the same for an ad-hoc query.
-- [[#org-files-db-show-view][org-files-db-show-view]] shows the rows of a view in ~*org-files-db: NAME*~.
-- ~org-files-db-view~ also shows a view with ~:display buffer~ in this buffer. The only valid values of ~:display~ are ~buffer~ and ~nil~.
+- ~RET~ runs the action of the view or of the call, else the default action.
+- ~o~ exports the rows as an [[#outline-export][outline]].
+- ~g~ runs the query again.
+- ~n~ and ~p~ go to the next and the previous line.
 
-#+begin_src emacs-lisp
-(setq org-files-db-views
-      '(("Next" :query (headings (todo "NEXT")) :display buffer)))
+If the query finds nothing, the buffer shows "No results". All queries share the buffer ~*org-files-db: query*~, and a new query replaces its rows. Each view has its own buffer ~*org-files-db: NAME*~. Emacs does not update a buffer automatically.
 
-(org-files-db-show-query '(headings (todo "NEXT")))
-#+end_src
-
-The buffer uses ~org-files-db-export-mode~ and does not need Embark. Each line is one row, as the table shows it. These keys work in the buffer:
-
-- ~RET~ runs the action of the view or of the call. Without one, it runs the default action for the kind of result.
-- ~o~ exports the rows as an outline, see [[#outline-export][Outline export]].
-- ~g~ runs the query again and keeps point on the same line number, see [[#org-files-db-results-refresh][org-files-db-results-refresh]].
-- ~n~ and ~p~ go to the next line and to the previous line.
-
-If the query finds nothing, the buffer shows one line, "No results". When you show the same view or query again, Emacs uses the same buffer. Emacs does not update the buffer automatically.
-
-* Embark integration
-:PROPERTIES:
-:CUSTOM_ID: embark-integration
-:END:
-
-You do not need Embark. To use it, enable the global minor mode [[#org-files-db-embark-mode][org-files-db-embark-mode]]. Enabling the mode loads Embark. Disabling the mode removes the actions again.
-
-#+begin_src emacs-lisp
-(with-eval-after-load 'embark
-  (org-files-db-embark-mode 1))
-#+end_src
-
-Results use the completion category ~org-files-db-result~. When ~org-files-db-embark-mode~ is on, ~embark-act~ on a result offers the actions of ~org-files-db-embark-result-map~:
-
-- ~o~ opens the result
-- ~d~ opens the directory containing a file or root result, or opens a filesystem directory result itself
-- ~t~ opens the link target
-- ~f~ inserts a file link
-- ~h~ inserts a heading link
-- ~l~ follows the first link in the heading
-- ~j~ follows the link in the headline, or opens the heading
-- ~r~ renames the file
-
-~embark-export~ lists the rows that match the current filter in the minibuffer, in the order that you see. It shows them in an ~*org-files-db export*~ buffer that uses ~org-files-db-export-mode~. These keys work in that buffer:
-
-- ~RET~ runs the default action for the result on the current line.
-- ~n~ and ~p~ go to the next line and to the previous line.
-- ~embark-act~ on a line offers the same actions as in the minibuffer.
-- ~o~ exports the rows as an outline, see below.
+Some actions get more data from ~orgfdb~ when you run them, for example the link and rename actions. If ~orgfdb~ indexed the files again after Emacs made the list, the action stops with "Index changed, run the query again" and changes nothing. Then run the query again.
 
 ** Outline export
 :PROPERTIES:
 :CUSTOM_ID: outline-export
 :END:
 
-[[#org-files-db-embark-export-outline][org-files-db-embark-export-outline]] exports heading results as an Org outline of links. It shows the outline in the read-only buffer ~*org-files-db outline*~. First run ~embark-export~ (~E~) on the results. Then press ~o~ in the ~*org-files-db export*~ buffer to make the outline from its rows. For all other kinds of results, the export stops with "Outline export needs heading results". [[#org-files-db-outline-export][org-files-db-outline-export]] does the same from Lisp.
+The outline export shows heading results as an Org outline of links in the read-only buffer ~*org-files-db outline*~. Press ~o~ in a result buffer or in an ~*org-files-db export*~ buffer, or use ~org-files-db-outline-query~ or ~org-files-db-outline-view~ to skip the buffer. Other kinds of results stop with "Outline export needs heading results".
 
-Each file becomes a top-level heading with a link to the file. Its headings are one level deeper than in the file. Each headline keeps its TODO keyword, its priority and its own tags, but not inherited tags. The title is a link to the heading:
+Each file becomes a top-level heading with a link to the file. Its headings are one level deeper than in the file. Each headline keeps its TODO keyword, its priority and its own tags. The title links to the heading: ~file:PATH::#CUSTOM_ID~ if the heading has a ~CUSTOM_ID~, else ~id:ID~, else ~file:PATH::LINE~. A ~root~ result, which ~(headings)~ returns for every file, exports as the file heading alone.
 
-- ~file:PATH::#CUSTOM_ID~ if the heading has a ~CUSTOM_ID~
-- else ~id:ID~ if the heading has an ~ID~
-- else ~file:PATH::LINE~
+The outline options in [[#customization][Customization]] add ancestors, children, planning lines, properties or body text. Ancestors and children get only their headline. Ancestors also get their planning line. If the index is not the same as a file, the export stops with "Index changed, run the query again".
 
-You can also skip the result buffer. [[#org-files-db-outline-query][org-files-db-outline-query]] shows the headings of a query directly as the outline, and [[#org-files-db-outline-view][org-files-db-outline-view]] does the same for a view that queries headings.
+** Renaming or moving a directory
+:PROPERTIES:
+:CUSTOM_ID: renaming-or-moving-a-directory
+:END:
 
-A file result of kind ~root~, which a query such as ~(headings)~ returns for every file, exports as the file heading alone and gets the match face. The options below apply to the other headings.
+[[#org-files-db-rename-directory][org-files-db-rename-directory]] renames or moves a directory and changes the ~file:~ links in the index that point into it. These rules apply:
 
-The face ~org-files-db-outline-match~ marks the headings that match the query. ~C-x C-s~ in the buffer saves the text to a file, without faces, see [[#org-files-db-outline-export-save][org-files-db-outline-export-save]].
+- Links from files outside the directory to files inside it change. They keep their format, description, search option, and relative or absolute form. Links to the directory itself also change.
+- Relative links between files inside the directory stay the same, unless they go through the directory name, for example ~../dir/file.org~. Absolute links between them change.
+- A move to a different parent also changes relative links from files inside the directory to files outside it. A rename in the same parent does not.
+- The command shows its plan in ~*org-files-db rename directory*~, like a diff, and changes nothing until you confirm. It skips a link whose text is not the same as in the index and counts it in the message.
+- The command stops if the index changed, if the new path exists or is inside the directory, or if a buffer of an affected file has unsaved changes. Buffers of files inside the directory move with it.
+- If a step fails, the command restores the files and moves the directory back. The error lists each change that it did not undo.
+- The command does not check whether the directory is a configured root. Do not move a root.
 
-The structure comes from ~orgfdb~, and the text comes from the source files. If the index is not the same as a file, the export stops with "Index changed, run the query again" and exports nothing.
+** Embark integration
+:PROPERTIES:
+:CUSTOM_ID: embark-integration
+:END:
 
-- ~org-files-db-outline-export-ancestors~ (default ~t~) keeps the ancestors of the headings that match. With ~nil~, the outline lists only the headings that match, all on level 2 under their file.
-- ~org-files-db-outline-export-children~ (default ~nil~) adds links to child headings of the headings that match. With ~children~, it adds the direct children. With ~subtree~, it adds all descendants.
-- ~org-files-db-outline-export-planning~ (default ~t~) copies the planning line.
-- ~org-files-db-outline-export-properties~ (default ~nil~) copies the property drawer of the headings that match.
-- ~org-files-db-outline-export-body~ (default ~nil~) copies the body text of the headings that match.
+You do not need Embark. To use it, turn on [[#org-files-db-embark-mode][org-files-db-embark-mode]]:
 
-Ancestors and added children get only their headline. Ancestors also get their planning line. They never get properties or body text.
+#+begin_src emacs-lisp
+(with-eval-after-load 'embark
+  (org-files-db-embark-mode 1))
+#+end_src
 
-* Command and function reference
+Results use the completion category ~org-files-db-result~. ~embark-act~ on a result offers the actions in [[#actions][Actions]], with their keys. ~embark-export~ lists the rows that match the current filter in an ~*org-files-db export*~ buffer. There, ~RET~ runs the default action, ~embark-act~ offers the actions and ~o~ exports an outline. ~M~ in ~embark-file-map~ renames or moves the directory at point.
 
-This section lists the main commands and public functions. Each entry says what the function does and which arguments it takes, and gives one example. A command is a function that you can run with ~M-x~. A prefix argument is ~C-u~ before the command. A result record (an ~org-files-db-record~) is the Lisp object for one result. The actions in [[#action-reference][Action reference]] take a result record as their only argument.
+* Reference
+:PROPERTIES:
+:CUSTOM_ID: reference
+:END:
 
-** Setup functions
+** Command reference
+:PROPERTIES:
+:CUSTOM_ID: command-reference
+:END:
+
+A result record (~org-files-db-record~) is the Lisp object for one result. A prefix argument is ~C-u~ before the command.
 
 *** org-files-db-check-setup
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-check-setup
+:END:
 
-~org-files-db-check-setup~ makes sure that the ~orgfdb~ executable and the configuration file exist. It shows the version of ~orgfdb~ and makes sure that Emacs can read the database.
+It makes sure that the ~orgfdb~ executable and the configuration file exist, shows the version, and makes sure that Emacs can read the database. The command shows the report in ~*org-files-db setup*~. From Lisp, it returns the report as an alist.
 
-The optional argument is a name from ~org-files-db-configs~. Without it, the function uses ~org-files-db-default-config~. With a prefix argument, the command asks for the configuration. The command shows the report in the buffer ~*org-files-db setup*~. From Lisp, the function returns the report as an alist.
+The optional argument is a configuration name. A prefix argument asks for it.
 
 #+begin_example
 C-u M-x org-files-db-check-setup RET work RET
 #+end_example
-
-** Query functions
 
 *** org-files-db-query
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-query
 :END:
 
-~org-files-db-query~ runs a query and lets you select one result in the minibuffer. Then it runs the action for the result, see [[#result-actions][Result actions]]. [[#queries][Queries]] explains the query language.
-
-The query is a quoted form or a string. The command reads the query in the minibuffer. With a prefix argument, the command then asks for the configuration. From Lisp, the function takes these keyword arguments:
+It runs a query, lets you select one result, and runs the action for it. It returns the selected result record. The command reads the query. A prefix argument then asks for the configuration. The keyword arguments are:
 
 - ~:config~: a name from ~org-files-db-configs~. The default is ~org-files-db-default-config~.
-- ~:columns~: the columns to show, see [[#columns][Columns]]
-- ~:sort~: the sort order, see [[#sorting][Sorting]]
-- ~:row-source~: the row source, see [[#row-sources][Row sources]]
-- ~:show-hidden~: ~t~ includes hidden entries in ~fs-files~ and ~fs-dirs~. Explicit ~nil~ hides them. When you omit it, it inherits ~org-files-db-show-hidden~.
+- ~:columns~, ~:sort~, ~:row-source~: see [[#columns][Columns]], [[#sorting][Sorting]] and [[#row-sources][Row sources]]
+- ~:show-hidden~: ~t~ or ~nil~ for ~fs-files~ and ~fs-dirs~. Without it, ~org-files-db-show-hidden~ applies.
 - ~:action~: a function that Emacs calls with the selected result instead of the default action
-- ~:sources~ and ~:recursive~: query files and directories without the index, see [[#ad-hoc-queries][Ad-hoc queries]]
-
-The function returns the selected result record.
+- ~:sources~, ~:recursive~: see [[#ad-hoc-queries][Ad-hoc queries]]
 
 #+begin_src emacs-lisp
 (org-files-db-query '(headings (todo "NEXT"))
@@ -455,35 +435,30 @@ The function returns the selected result record.
 :CUSTOM_ID: org-files-db-query-ad-hoc
 :END:
 
-~org-files-db-query-ad-hoc~ runs a query on files and directories that are not in the index. Then you select one result as with ~org-files-db-query~. [[#ad-hoc-queries][Ad-hoc queries]] lists the limits.
-
-The arguments are QUERY, SOURCES and the optional RECURSIVE. SOURCES is a list of file and directory names. If RECURSIVE is non-nil, the query also reads the subdirectories. The command takes the sources from Dired or from the current buffer, see [[#ad-hoc-queries][Ad-hoc queries]], and then reads the query. A prefix argument sets RECURSIVE. The command always uses the default configuration. The function returns the selected result record.
+It runs a query on files and directories outside the index, see [[#ad-hoc-queries][Ad-hoc queries]]. It returns the selected result record. The arguments are QUERY, SOURCES (a list of file and directory names) and the optional RECURSIVE. A prefix argument sets RECURSIVE.
 
 #+begin_src emacs-lisp
 (org-files-db-query-ad-hoc '(headings (todo "TODO")) '("~/Downloads/notes") t)
 #+end_src
 
 *** org-files-db-query-results
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-query-results
+:END:
 
-~org-files-db-query-results~ runs a query and returns the table of results as data. It opens no minibuffer and runs no action. Use it in your own Lisp code.
-
-It takes the query and the keyword arguments of ~org-files-db-query~, except ~:action~. It returns an ~org-files-db-presentation~, the table that ~orgfdb~ prepared. ~org-files-db-presentation-records~ returns the result records of this table.
+It runs a query and returns the table of results (an ~org-files-db-presentation~) without completion or action. It takes the arguments of ~org-files-db-query~, except ~:action~. ~org-files-db-presentation-records~ returns the result records of the table.
 
 #+begin_src emacs-lisp
 (org-files-db-presentation-records
  (org-files-db-query-results '(files) :config "work"))
 #+end_src
 
-** Result buffer functions
-
 *** org-files-db-show-query
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-show-query
 :END:
 
-~org-files-db-show-query~ runs a query and shows all rows in the buffer ~*org-files-db: query*~. [[#result-buffer][Result buffer]] lists the keys in this buffer.
-
-It takes the query and the keyword arguments of ~org-files-db-query~: ~:config~, ~:columns~, ~:sort~, ~:row-source~, ~:show-hidden~, ~:action~, ~:sources~ and ~:recursive~. ~RET~ in the buffer runs ~:action~, else the default action. With a prefix argument, the command asks for the configuration after it reads the query. The function returns the buffer.
+It shows all results of a query in ~*org-files-db: query*~, see [[#result-buffer][Result buffer]]. It returns the buffer. It takes the arguments of ~org-files-db-query~. The command reads the query. A prefix argument then asks for the configuration.
 
 #+begin_src emacs-lisp
 (org-files-db-show-query '(headings (todo "NEXT"))
@@ -495,9 +470,7 @@ It takes the query and the keyword arguments of ~org-files-db-query~: ~:config~,
 :CUSTOM_ID: org-files-db-show-query-ad-hoc
 :END:
 
-~org-files-db-show-query-ad-hoc~ runs a query on files and directories that are not in the index, and shows all rows in the buffer ~*org-files-db: query*~. ~g~ runs the query again on the same sources.
-
-The arguments are the same as for [[#org-files-db-query-ad-hoc][org-files-db-query-ad-hoc]]: QUERY, SOURCES and the optional RECURSIVE. The command takes the sources from Dired or from the current buffer. A prefix argument sets RECURSIVE. The function returns the buffer.
+It shows all results of an ad-hoc query in ~*org-files-db: query*~. ~g~ runs the query again on the same sources. It returns the buffer. The arguments are the same as for [[#org-files-db-query-ad-hoc][org-files-db-query-ad-hoc]].
 
 #+begin_src emacs-lisp
 (org-files-db-show-query-ad-hoc '(fs-files (extension "pdf")) '("~/Downloads") t)
@@ -508,25 +481,19 @@ The arguments are the same as for [[#org-files-db-query-ad-hoc][org-files-db-que
 :CUSTOM_ID: org-files-db-results-refresh
 :END:
 
-~org-files-db-results-refresh~ runs the query of a result buffer again and updates the rows. Point stays on the same line number when possible. In a result buffer, the key is ~g~.
-
-It takes no arguments. It works in the buffers of ~org-files-db-show-query~, ~org-files-db-show-query-ad-hoc~ and ~org-files-db-show-view~, and of views with ~:display buffer~. In an ~*org-files-db export*~ buffer from ~embark-export~, it stops with "This buffer cannot be refreshed".
+It runs the query of a result buffer again and keeps point on the same line number. The key is ~g~. In an ~*org-files-db export*~ buffer from ~embark-export~, it stops with "This buffer cannot be refreshed".
 
 #+begin_example
 M-x org-files-db-show-query RET (headings (todo "NEXT")) RET
 g
 #+end_example
 
-** Search functions
-
 *** org-files-db-search
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-search
 :END:
 
-~org-files-db-search~ searches the titles and the body text of headings and opens the place of the selected match. First you type the words and press ~RET~. Then you select one match. [[#full-text-search][Full text search]] explains how the words match.
-
-The optional arguments are CONFIG, SOURCES and RECURSIVE. CONFIG is a name from ~org-files-db-configs~. With a prefix argument, the command first asks for the configuration. SOURCES and RECURSIVE search files and directories that are not in the index, as [[#org-files-db-search-ad-hoc][org-files-db-search-ad-hoc]] does. The function returns the selected match, an ~org-files-db-search-occurrence~.
+It searches titles and body text and opens the selected match, see [[#full-text-search][Full text search]]. It returns the match (an ~org-files-db-search-occurrence~). The optional arguments are CONFIG, SOURCES and RECURSIVE. A prefix argument asks for CONFIG first. SOURCES and RECURSIVE search outside the index.
 
 #+begin_src emacs-lisp
 ;; Search the index of the configuration "work".
@@ -538,9 +505,7 @@ The optional arguments are CONFIG, SOURCES and RECURSIVE. CONFIG is a name from 
 :CUSTOM_ID: org-files-db-search-title
 :END:
 
-~org-files-db-search-title~ works like [[#org-files-db-search][org-files-db-search]], but it searches only the titles of headings.
-
-It takes the same optional arguments CONFIG, SOURCES and RECURSIVE. With a prefix argument, the command first asks for the configuration.
+It works like [[#org-files-db-search][org-files-db-search]], but it searches only titles.
 
 #+begin_example
 M-x org-files-db-search-title RET rez foc RET
@@ -551,9 +516,7 @@ M-x org-files-db-search-title RET rez foc RET
 :CUSTOM_ID: org-files-db-search-body
 :END:
 
-~org-files-db-search-body~ works like [[#org-files-db-search][org-files-db-search]], but it searches only the body text of headings. The body text must be in the index (~index_body_text = true~).
-
-It takes the same optional arguments CONFIG, SOURCES and RECURSIVE. With a prefix argument, the command first asks for the configuration.
+It works like [[#org-files-db-search][org-files-db-search]], but it searches only body text.
 
 #+begin_example
 C-u M-x org-files-db-search-body RET work RET meeting RET
@@ -564,9 +527,7 @@ C-u M-x org-files-db-search-body RET work RET meeting RET
 :CUSTOM_ID: org-files-db-search-ad-hoc
 :END:
 
-~org-files-db-search-ad-hoc~ searches the text of files and directories that are not in the index, and opens the place of the selected match. [[#ad-hoc-queries][Ad-hoc queries]] lists the limits.
-
-The arguments are SOURCES and the optional RECURSIVE. SOURCES is a list of file and directory names. The command takes the sources from Dired or from the current buffer. A prefix argument sets RECURSIVE. The command always uses the default configuration.
+It searches the text of files and directories outside the index, see [[#ad-hoc-queries][Ad-hoc queries]]. The arguments are SOURCES and the optional RECURSIVE. A prefix argument sets RECURSIVE.
 
 #+begin_src emacs-lisp
 (org-files-db-search-ad-hoc '("~/Downloads/notes") t)
@@ -577,24 +538,18 @@ The arguments are SOURCES and the optional RECURSIVE. SOURCES is a list of file 
 :CUSTOM_ID: org-files-db-search-occurrences
 :END:
 
-~org-files-db-search-occurrences~ runs a search and returns the matches as a list. It opens no minibuffer. Use it in your own Lisp code.
-
-The arguments are EXPRESSION and the optional CONFIG, SUBSTRING, SOURCES and RECURSIVE. EXPRESSION is a raw SQLite FTS5 expression, as with the input style ~fts~ in [[#full-text-search][Full text search]]. If SUBSTRING is non-nil, the function searches the substring index. Each element of the list is an ~org-files-db-search-occurrence~, in rank order.
+It runs a search and returns the matches as a list of ~org-files-db-search-occurrence~, in rank order. The arguments are EXPRESSION (a raw FTS5 expression) and the optional CONFIG, SUBSTRING, SOURCES and RECURSIVE. A non-nil SUBSTRING searches the substring index.
 
 #+begin_src emacs-lisp
 (org-files-db-search-occurrences "rezept*" "main")
 #+end_src
-
-** View functions
 
 *** org-files-db-view
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-view
 :END:
 
-~org-files-db-view~ runs a view from ~org-files-db-views~ and lets you select one result. A view with ~:display buffer~ shows its rows in a result buffer instead. [[#predefined-views][Predefined views]] explains views.
-
-The optional argument is the view name. Without it, the command asks for a name. The view sets its own configuration. The function returns the selected result record, or the result buffer for a view with ~:display buffer~.
+It runs a view and lets you select one result, see [[#predefined-views][Predefined views]]. It returns the result record, or the buffer for a view with ~:display buffer~. The optional argument is the view name. Without it, the command asks for one.
 
 #+begin_src emacs-lisp
 (org-files-db-view "open-tasks")
@@ -605,9 +560,7 @@ The optional argument is the view name. Without it, the command asks for a name.
 :CUSTOM_ID: org-files-db-show-view
 :END:
 
-~org-files-db-show-view~ runs a view and shows all rows in the buffer ~*org-files-db: NAME*~. ~RET~ in the buffer runs the action of the view. [[#result-buffer][Result buffer]] lists the keys.
-
-The optional argument is the view name. Without it, the command asks for a name. The function returns the buffer.
+It shows all results of a view in ~*org-files-db: NAME*~. It returns the buffer. The optional argument is the view name.
 
 #+begin_src emacs-lisp
 (org-files-db-show-view "open-tasks")
@@ -618,24 +571,18 @@ The optional argument is the view name. Without it, the command asks for a name.
 :CUSTOM_ID: org-files-db-outline-view
 :END:
 
-~org-files-db-outline-view~ runs a view and shows its headings as an Org outline of links in ~*org-files-db outline*~. [[#outline-export][Outline export]] explains the outline.
-
-The optional argument is the view name. Without it, the command asks for a name. The view must query ~headings~. For other views, the command stops with "Outline export needs heading results". The function returns the outline buffer.
+It shows the headings of a view as an outline, see [[#outline-export][Outline export]]. It returns the outline buffer. The optional argument is the view name. The view must query ~headings~.
 
 #+begin_src emacs-lisp
 (org-files-db-outline-view "open-tasks")
 #+end_src
-
-** Outline functions
 
 *** org-files-db-outline-query
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-outline-query
 :END:
 
-~org-files-db-outline-query~ runs a query and shows its headings as an Org outline of links in ~*org-files-db outline*~. You do not need a result buffer first. [[#outline-export][Outline export]] explains the outline and its options.
-
-It takes the query and the keyword arguments ~:config~, ~:columns~, ~:sort~ and ~:row-source~ of ~org-files-db-query~. Ad-hoc ~:sources~ do not work. With a prefix argument, the command asks for the configuration after it reads the query. For a query on files or links, it stops with "Outline export needs heading results". The function returns the outline buffer.
+It shows the headings of a query as an outline. It returns the outline buffer. It takes the query and ~:config~, ~:columns~, ~:sort~ and ~:row-source~. Ad-hoc ~:sources~ do not work. The command reads the query. A prefix argument then asks for the configuration.
 
 #+begin_src emacs-lisp
 (org-files-db-outline-query '(headings (todo "NEXT")))
@@ -646,9 +593,7 @@ It takes the query and the keyword arguments ~:config~, ~:columns~, ~:sort~ and 
 :CUSTOM_ID: org-files-db-embark-export-outline
 :END:
 
-~org-files-db-embark-export-outline~ makes an Org outline from the heading rows of a result buffer or of an ~*org-files-db export*~ buffer. In these buffers, the key is ~o~.
-
-The command uses all rows of the current buffer. From Lisp, the argument is a list of completion candidates. For other kinds of results, it stops with "Outline export needs heading results".
+It makes an outline from all heading rows of a result buffer or an ~*org-files-db export*~ buffer. The key is ~o~. From Lisp, the argument is a list of completion candidates.
 
 #+begin_example
 M-x org-files-db-show-query RET (headings (todo "NEXT")) RET
@@ -660,9 +605,7 @@ o
 :CUSTOM_ID: org-files-db-outline-export-save
 :END:
 
-~org-files-db-outline-export-save~ saves the text of the outline buffer to a file, without faces. In ~*org-files-db outline*~, the key is ~C-x C-s~.
-
-The argument is the file name. The command asks for it. If the file exists, the command asks before it writes over the file. The function returns the file name.
+It saves the text of the outline buffer to a file, without faces. The key is ~C-x C-s~. It asks before it writes over a file. It returns the file name.
 
 #+begin_example
 C-x C-s ~/org/next-outline.org RET
@@ -673,9 +616,7 @@ C-x C-s ~/org/next-outline.org RET
 :CUSTOM_ID: org-files-db-outline-export
 :END:
 
-~org-files-db-outline-export~ makes the outline from Lisp, for a list of heading records and their table.
-
-The arguments are RECORDS and PRESENTATION. RECORDS are result records of the kinds ~heading~ or ~root~. PRESENTATION is the table that the records come from. If the index changed after the query, the function stops with "Index changed, run the query again". The function returns the outline buffer.
+It makes an outline from Lisp. The arguments are RECORDS (result records of the kinds ~heading~ or ~root~) and PRESENTATION (the table that they come from). It returns the outline buffer.
 
 #+begin_src emacs-lisp
 (let ((presentation (org-files-db-query-results '(headings (todo "NEXT")))))
@@ -683,16 +624,12 @@ The arguments are RECORDS and PRESENTATION. RECORDS are result records of the ki
    (org-files-db-presentation-records presentation) presentation))
 #+end_src
 
-** Directory functions
-
 *** org-files-db-rename-directory
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-rename-directory
 :END:
 
-~org-files-db-rename-directory~ renames a directory or moves it to a different parent directory. It also changes the ~file:~ links that point into the directory. [[#renaming-or-moving-a-directory][Renaming or moving a directory]] explains which links change.
-
-The arguments are DIRECTORY, NEW-NAME and the optional CONFIG. A NEW-NAME that is not absolute is relative to the parent of DIRECTORY. The command asks for the directory and for the new path. In Dired, the default directory is the directory at point. With a prefix argument, the command also asks for the configuration. The command shows the plan and changes nothing until you confirm. The function returns ~nil~.
+It renames or moves a directory and updates the links into it, see [[#renaming-or-moving-a-directory][Renaming or moving a directory]]. The arguments are DIRECTORY, NEW-NAME and the optional CONFIG. A NEW-NAME that is not absolute is relative to the parent of DIRECTORY. A missing parent is created. The command asks for the directory (in Dired, the directory at point) and the new path. A prefix argument also asks for the configuration. It returns ~nil~.
 
 #+begin_src emacs-lisp
 (org-files-db-rename-directory "~/org/projects" "archive/projects")
@@ -703,9 +640,7 @@ The arguments are DIRECTORY, NEW-NAME and the optional CONFIG. A NEW-NAME that i
 :CUSTOM_ID: org-files-db-undo-rename-directory
 :END:
 
-~org-files-db-undo-rename-directory~ undoes the last rename or move of the Emacs session. It restores the original text of the edited files and moves the directory back.
-
-It takes no arguments. It first shows the files whose links it restores and asks for confirmation. It changes nothing in these cases: the new directory does not exist, the old path exists again, an edited file changed after the rename, or a buffer that visits an edited file has unsaved changes. The undo does not call ~orgfdb~. After a successful undo, Emacs forgets the rename.
+It undoes the last rename or move of the Emacs session: it restores the edited files and moves the directory back. It shows the files first and asks for confirmation. It changes nothing if the new directory is gone, the old path exists again, an edited file changed, or a buffer of an edited file has unsaved changes. It does not call ~orgfdb~.
 
 #+begin_example
 M-x org-files-db-undo-rename-directory
@@ -716,63 +651,29 @@ M-x org-files-db-undo-rename-directory
 :CUSTOM_ID: org-files-db-embark-rename-directory
 :END:
 
-~org-files-db-embark-rename-directory~ renames or moves a directory like [[#org-files-db-rename-directory][org-files-db-rename-directory]], but it asks only for the new path. With ~org-files-db-embark-mode~ on, ~M~ in ~embark-file-map~ runs it on the directory at point or in the minibuffer. If ~M~ already has a binding, Emacs keeps that binding.
-
-The argument is the directory. With a prefix argument, the command also asks for the configuration. If the argument is not a directory, the command stops with "Not a directory: PATH".
+It works like [[#org-files-db-rename-directory][org-files-db-rename-directory]], but it asks only for the new path, and with a prefix argument for the configuration. With ~org-files-db-embark-mode~ on, ~M~ in ~embark-file-map~ runs it, unless ~M~ already has a binding. For a file that is not a directory, it stops with "Not a directory: PATH".
 
 #+begin_src emacs-lisp
 (org-files-db-embark-rename-directory "~/org/projects")
 #+end_src
-
-** Cache and watch functions
 
 *** org-files-db-cache-mode
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-cache-mode
 :END:
 
-~org-files-db-cache-mode~ is a global minor mode. While it is on, ~orgfdb~ prepares each view with ~:cache t~ and keeps it current, and Emacs keeps the completion candidates of these views. [[#cache][Cache]] explains the details.
-
-Turn the mode on with ~1~ and off with ~-1~. When the mode starts, it also starts ~org-files-db-watch-mode~ if the watch mode is off.
+This global minor mode prepares the views with ~:cache t~, see [[#cache][Cache]]. It also starts watch mode. ~M-x org-files-db-cache-start~ turns it on. ~M-x org-files-db-cache-stop~ turns it off, and with a prefix argument also stops watch mode. ~M-x org-files-db-cache-report~ shows the kept views in ~*org-files-db cache*~, with their rows, memory, index generation and build time.
 
 #+begin_src emacs-lisp
 (org-files-db-cache-mode 1)
 #+end_src
-
-*** org-files-db-cache-start
-:PROPERTIES:
-:CUSTOM_ID: org-files-db-cache-start
-:END:
-
-~org-files-db-cache-start~ turns on [[#org-files-db-cache-mode][org-files-db-cache-mode]].
-
-It takes no arguments.
-
-#+begin_example
-M-x org-files-db-cache-start
-#+end_example
-
-*** org-files-db-cache-stop
-:PROPERTIES:
-:CUSTOM_ID: org-files-db-cache-stop
-:END:
-
-~org-files-db-cache-stop~ turns off [[#org-files-db-cache-mode][org-files-db-cache-mode]] and removes the prepared views.
-
-The optional argument STOP-WATCH also turns off ~org-files-db-watch-mode~. A prefix argument sets STOP-WATCH.
-
-#+begin_example
-C-u M-x org-files-db-cache-stop
-#+end_example
 
 *** org-files-db-cache-report
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-cache-report
 :END:
 
-~org-files-db-cache-report~ shows the views whose candidates Emacs keeps, in the buffer ~*org-files-db cache*~. For each view, the report shows the rows, the approximate memory, the index generation and the build time.
-
-It takes no arguments.
+It shows the views whose candidates Emacs keeps, in ~*org-files-db cache*~, see [[#org-files-db-cache-mode][org-files-db-cache-mode]].
 
 #+begin_example
 M-x org-files-db-cache-report
@@ -783,63 +684,30 @@ M-x org-files-db-cache-report
 :CUSTOM_ID: org-files-db-watch-mode
 :END:
 
-~org-files-db-watch-mode~ is a global minor mode. It makes sure that an ~orgfdb~ watcher runs for each configuration in ~org-files-db-configs~, so the index stays current. [[#watch-mode][Watch mode]] explains the details.
-
-Turn the mode on with ~1~ and off with ~-1~. You cannot turn it off while ~org-files-db-cache-mode~ is on. Then Emacs shows "Disable org-files-db-cache-mode before stopping org-files-db-watch-mode".
+This global minor mode keeps an ~orgfdb~ watcher running for each configuration, see [[#watch-mode][Watch mode]]. ~M-x org-files-db-watch-start~ turns it on and ~M-x org-files-db-watch-stop~ turns it off. You cannot turn it off while cache mode is on: Emacs shows "Disable org-files-db-cache-mode before stopping org-files-db-watch-mode".
 
 #+begin_src emacs-lisp
 (org-files-db-watch-mode 1)
 #+end_src
-
-*** org-files-db-watch-start
-:PROPERTIES:
-:CUSTOM_ID: org-files-db-watch-start
-:END:
-
-~org-files-db-watch-start~ turns on [[#org-files-db-watch-mode][org-files-db-watch-mode]].
-
-It takes no arguments.
-
-#+begin_example
-M-x org-files-db-watch-start
-#+end_example
-
-*** org-files-db-watch-stop
-:PROPERTIES:
-:CUSTOM_ID: org-files-db-watch-stop
-:END:
-
-~org-files-db-watch-stop~ turns off [[#org-files-db-watch-mode][org-files-db-watch-mode]]. It stops only the watchers that Emacs started. Stop cache mode first.
-
-It takes no arguments.
-
-#+begin_example
-M-x org-files-db-watch-stop
-#+end_example
-
-** Embark functions
 
 *** org-files-db-embark-mode
 :PROPERTIES:
 :CUSTOM_ID: org-files-db-embark-mode
 :END:
 
-~org-files-db-embark-mode~ is a global minor mode that adds the Embark actions and the Embark export for results. [[#embark-integration][Embark integration]] lists the keys.
-
-Turn the mode on with ~1~ and off with ~-1~. Turning it on loads Embark. If Embark is not installed, the mode stays off and Emacs shows "Embark is not installed".
+This global minor mode adds the Embark actions and the Embark export, see [[#embark-integration][Embark integration]]. Turning it on loads Embark. Without Embark, it stays off and shows "Embark is not installed".
 
 #+begin_src emacs-lisp
 (with-eval-after-load 'embark
   (org-files-db-embark-mode 1))
 #+end_src
 
-** Helpers for custom actions
-
 *** org-files-db-current-config
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-current-config
+:END:
 
-~org-files-db-current-config~ returns the configuration name of the query that the current action runs for. Use it in your own action.
-
-It takes no arguments. Outside an action, it returns ~nil~.
+It returns the configuration name of the query that the current action runs for, or ~nil~ outside an action. Use it in your own action.
 
 #+begin_src emacs-lisp
 (defun my-show-result (record)
@@ -850,77 +718,77 @@ It takes no arguments. Outside an action, it returns ~nil~.
 #+end_src
 
 *** org-files-db-current-presentation
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-current-presentation
+:END:
 
-~org-files-db-current-presentation~ returns the table (an ~org-files-db-presentation~) of the query that the current action runs for. Use it in your own action, for example to get all result records of the query.
-
-It takes no arguments. Outside an action, it returns ~nil~.
+It returns the table (~org-files-db-presentation~) of the query that the current action runs for, or ~nil~ outside an action.
 
 #+begin_src emacs-lisp
 (defun my-count-results (_record)
   (message "%d results"
            (length (org-files-db-presentation-records
                     (org-files-db-current-presentation)))))
-
-(org-files-db-query '(headings (todo "NEXT")) :action #'my-count-results)
 #+end_src
 
-* Action reference
+** Action reference
 :PROPERTIES:
 :CUSTOM_ID: action-reference
 :END:
 
-An action is a function that takes one result record. Emacs calls it when you select a result. [[#result-actions][Result actions]] explains the default actions. You can use an action in these places:
+An action takes one result record and returns ~nil~. Use it as ~org-files-db-heading-action~, ~org-files-db-file-action~ or ~org-files-db-link-action~, as ~:action~ of a view or a call, or with ~embark-act~. The default action for ~fs-files~ and ~fs-dirs~ is always ~org-files-db-actions-open-result~.
 
-- as the default action for a target: ~org-files-db-heading-action~, ~org-files-db-file-action~ or ~org-files-db-link-action~
-- as ~:action~ of a view or of one call of ~org-files-db-query~ or ~org-files-db-show-query~
-- with ~embark-act~, when ~org-files-db-embark-mode~ is on
+*** org-files-db-actions-open-result
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-open-result
+:END:
 
-Each action returns ~nil~.
-
-** org-files-db-actions-open-result
-
-~org-files-db-actions-open-result~ opens a result. It opens a heading or a link at its position, and an Org file at its start. It opens a filesystem file with ~find-file~ and a filesystem directory in Dired. It does not start an ~orgfdb~ process. The Embark key is ~o~.
-
-This is the default action for all targets.
+It opens a heading or link at its position and an Org file at its start. It opens a filesystem file with ~find-file~ and a directory in Dired. It does not start ~orgfdb~.
 
 #+begin_src emacs-lisp
 (setq org-files-db-link-action #'org-files-db-actions-open-result)
 #+end_src
 
-** org-files-db-actions-open-directory
+*** org-files-db-actions-open-directory
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-open-directory
+:END:
 
-~org-files-db-actions-open-directory~ opens a directory in Dired. For an Org file or a filesystem file result, it opens the directory that contains the file. For a filesystem directory result, it opens the directory itself. For other results, it stops with "Result is not a file or directory". The Embark key is ~d~.
+It opens the directory of a file result in Dired, or a directory result itself. Other results stop with "Result is not a file or directory".
 
 #+begin_src emacs-lisp
 (setq org-files-db-file-action #'org-files-db-actions-open-directory)
 #+end_src
 
-** org-files-db-actions-open-link-target
+*** org-files-db-actions-open-link-target
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-open-link-target
+:END:
 
-~org-files-db-actions-open-link-target~ opens the target of a link result. If ~orgfdb~ resolved the target (found it in the index), the action opens the target heading or file. Org opens all other links, for example a web link, a directory or a file that is not in the index. Org opens them as if you followed the link in its source file. The Embark key is ~t~.
-
-The result must be a link. For other results, the action stops with "Result is not a link".
+It opens the target of a link result. A target that ~orgfdb~ found in the index (resolved) opens as heading or file. Org opens all other links, for example web links, as if you followed them in their source file. Other results stop with "Result is not a link".
 
 #+begin_src emacs-lisp
 (org-files-db-query '(links (status "resolved"))
                     :action #'org-files-db-actions-open-link-target)
 #+end_src
 
-** org-files-db-actions-follow-heading-link
+*** org-files-db-actions-follow-heading-link
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-follow-heading-link
+:END:
 
-~org-files-db-actions-follow-heading-link~ opens the first link of a heading directly at its target. The target is a file, a heading, or Dired for a directory. The action looks in the headline first and then in the section. For a file result, it uses the first link before the first heading. The Embark key is ~l~.
-
-Emacs does not show the buffer of the heading, and closes it again if it was not open before. If the heading has no link, the action stops with an error.
+It opens the first link of a heading at its target: a file, a heading, or Dired for a directory. It looks in the headline first, then in the section. For a file result, it uses the first link before the first heading. Emacs does not show the buffer of the heading.
 
 #+begin_src emacs-lisp
 (setq org-files-db-heading-action #'org-files-db-actions-follow-heading-link)
 #+end_src
 
-** org-files-db-actions-follow-or-open-heading
+*** org-files-db-actions-follow-or-open-heading
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-follow-or-open-heading
+:END:
 
-~org-files-db-actions-follow-or-open-heading~ follows a link in the headline itself, of any type. If the headline has no link, the action opens the heading. Use it for headings that are links, for example an index or a path hierarchy of links to notes. The Embark key is ~j~.
-
-This view lists only headings with a link in the headline and follows that link. It needs a version of ~orgfdb~ with the ~source-context~ predicate.
+It follows a link in the headline itself, of any type. If the headline has no link, it opens the heading. Use it for headings that are links, for example an index of notes. This view needs an ~orgfdb~ with the ~source-context~ predicate:
 
 #+begin_src emacs-lisp
 (setq org-files-db-views
@@ -928,45 +796,93 @@ This view lists only headings with a link in the headline and follows that link.
                  :action org-files-db-actions-follow-or-open-heading)))
 #+end_src
 
-** org-files-db-actions-insert-file-link
+*** org-files-db-actions-insert-file-link
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-insert-file-link
+:END:
 
-~org-files-db-actions-insert-file-link~ inserts a ~file:~ link to a file result at point. If the current buffer visits a file, the link is relative to that file. The description is the title of the file, or the file name if the file has no title. The Embark key is ~f~.
-
-The result must be an Org file. For other results, the action stops with "Result is not a file". The action gets the link data from ~orgfdb~, so it works only for a result that you selected from a query.
+It inserts a ~file:~ link to an Org file result at point. The link is relative to the file of the current buffer. The description is the title of the file, else its name. Other results stop with "Result is not a file".
 
 #+begin_src emacs-lisp
 (org-files-db-query '(files) :action #'org-files-db-actions-insert-file-link)
 #+end_src
 
-** org-files-db-actions-insert-heading-link
+*** org-files-db-actions-insert-heading-link
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-insert-heading-link
+:END:
 
-~org-files-db-actions-insert-heading-link~ inserts a link to a heading result at point. The Embark key is ~h~.
-
-- If the heading has an ~ID~, it inserts an ~id:~ link.
-- If the heading has a ~CUSTOM_ID~, it inserts a file link to that ~CUSTOM_ID~.
-- If the heading has neither, ~org-files-db-create-heading-id~ decides. With ~nil~, the default, it inserts a file link with the heading title. With ~custom-id~, it adds a new ~CUSTOM_ID~ (made with ~org-id-new~) to the heading. With ~id~, it adds a new ~ID~. In both cases it inserts a link to the new identifier. It saves the file, unless a buffer that visits the file already has unsaved changes.
-- For a file result, it inserts a file link, as ~org-files-db-actions-insert-file-link~ does.
-
-The action gets the link data from ~orgfdb~, so it works only for a result that you selected from a query.
+It inserts a link to a heading result at point: an ~id:~ link if the heading has an ~ID~, else a file link to its ~CUSTOM_ID~. Without both, ~org-files-db-create-heading-id~ decides: ~nil~ inserts a file link with the heading title, ~id~ or ~custom-id~ adds that identifier to the heading first. The action then saves the file, unless its buffer already had unsaved changes. A file result gets a file link.
 
 #+begin_src emacs-lisp
 (setq org-files-db-create-heading-id 'id)
-(org-files-db-query '(headings (todo "NEXT"))
-                    :action #'org-files-db-actions-insert-heading-link)
 #+end_src
 
-** org-files-db-actions-rename-file
+*** org-files-db-actions-rename-file
+:PROPERTIES:
+:CUSTOM_ID: org-files-db-actions-rename-file
+:END:
 
-~org-files-db-actions-rename-file~ renames the file of a result and changes the ~file:~ links to it in other files. It asks for the new name. If the text of a link is not the same as in the index, the action does not change that link and counts it in the message. The Embark key is ~r~.
-
-The result must be an Org file. For other results, the action stops with "Result is not a file". The change edits more than one file and you cannot undo it as one step, so use version control. The action gets the links from ~orgfdb~, so it works only for a result that you selected from a query.
+It renames the file of an Org file result and changes the ~file:~ links to it in other files. It asks for the new name. It skips a link whose text is not the same as in the index and counts it in the message. You cannot undo the change as one step, so use version control.
 
 #+begin_src emacs-lisp
 (org-files-db-query '(files (file-name "inbox"))
                     :action #'org-files-db-actions-rename-file)
 #+end_src
 
+* Installation
+:PROPERTIES:
+:CUSTOM_ID: installation
+:END:
+
+Requirements:
+
+- Emacs 29.3 or newer
+- The ~orgfdb~ executable from [[https://github.com/hubisan/org-files-db][org-files-db]], on your ~PATH~ or set in ~org-files-db-executable~
+- Optional: [[https://github.com/oantolin/embark][Embark]]
+
+The package is not in a package archive. Install it from Git. The Lisp files are in the directory ~lisp~. With Emacs 30 or newer, use ~use-package~ with ~:vc~:
+
+#+begin_src emacs-lisp
+(use-package org-files-db
+  :vc (:url "https://github.com/hubisan/org-files-db.el"
+       :lisp-dir "lisp"
+       :rev :newest)
+  :custom
+  (org-files-db-configs '(("main" . "~/org/org-files-db.toml")))
+  (org-files-db-default-config "main"))
+#+end_src
+
+With Emacs 29, use ~package-vc-install~ one time:
+
+#+begin_src emacs-lisp
+(package-vc-install
+ '(org-files-db :url "https://github.com/hubisan/org-files-db.el"
+                :lisp-dir "lisp"))
+#+end_src
+
+Other package managers that install from Git also work. Point them to the repository and to the files in ~lisp/~.
+
+** Configuration
+:PROPERTIES:
+:CUSTOM_ID: configuration
+:END:
+
+~org-files-db-configs~ is a list of named ~orgfdb~ configuration files, each ~(NAME . FILE)~. Use more than one entry for separate indexes, for example work and private notes. ~org-files-db-default-config~ names the entry that Emacs uses when you select none. You must set it when ~org-files-db-configs~ is not empty.
+
+#+begin_src emacs-lisp
+(setq org-files-db-configs
+      '(("main" . "~/org/org-files-db.toml")
+        ("work" . "~/work/org-files-db.toml")))
+(setq org-files-db-default-config "main")
+#+end_src
+
+To use another configuration for one call, give a prefix argument (~C-u~) to ~org-files-db-query~, ~org-files-db-show-query~, ~org-files-db-outline-query~, ~org-files-db-search~, ~org-files-db-search-title~, ~org-files-db-search-body~, ~org-files-db-rename-directory~ or ~org-files-db-check-setup~. From Lisp, give ~:config "work"~. In a view, set ~:config "work"~. Emacs shows an error for a configuration file that does not exist, for two entries with the same name, and for a default that is not in the list.
+
 * Development
+:PROPERTIES:
+:CUSTOM_ID: development
+:END:
 
 #+begin_src shell
 make setup
@@ -980,7 +896,7 @@ make ci
 - ~make fmt~ formats the Emacs Lisp files.
 - ~make bench~ runs the benchmark against a real ~orgfdb~. [[file:docs/benchmark.org][docs/benchmark.org]] has the results.
 
-* Repository structure
+** Repository structure
 
 #+begin_src text
 lisp/org-files-db.el               Package entry point
@@ -988,6 +904,7 @@ lisp/org-files-db-core.el          Customization options and faces
 lisp/org-files-db-process.el       Running orgfdb, configurations, setup check
 lisp/org-files-db-presentation.el  Result tables, columns, completion
 lisp/org-files-db-query.el         Query command
+lisp/org-files-db-search.el        Full text search
 lisp/org-files-db-actions.el       Result actions
 lisp/org-files-db-directory.el     Directory rename
 lisp/org-files-db-views.el         Predefined views
@@ -1001,10 +918,10 @@ bench/                             Benchmark script
 docs/                              Benchmark results and agent workflow
 #+end_src
 
-* Contributing
+** Contributing
 
 See [[file:CONTRIBUTING.org][CONTRIBUTING.org]].
 
-* License
+** License
 
 This project uses the GNU General Public License version 3 only. See [[file:LICENSE][LICENSE]].
