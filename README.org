@@ -90,6 +90,35 @@ The query can be a quoted form or a string. When you call the command from Lisp,
 - ~:row-source~: the row source, see [[*Row sources][Row sources]]
 - ~:show-hidden~ includes hidden entries in ~fs-files~ and ~fs-dirs~ when set to ~t~. Explicit ~nil~ hides them. When omitted, it inherits ~org-files-db-show-hidden~.
 - ~:action~: a function that Emacs calls with the selected result instead of the default action
+- ~:sources~ and ~:recursive~: query files and directories without the index, see [[*Ad-hoc queries][Ad-hoc queries]]
+
+** Ad-hoc queries
+
+Ad-hoc queries run on files and directories that the index does not know. ~orgfdb~ indexes them in memory for one run and writes nothing. All query targets work. This feature requires an ~orgfdb~ version that supports ~--source~ for ~query~ and ~search~.
+
+- ~M-x org-files-db-query-ad-hoc~ selects one result like ~org-files-db-query~.
+- ~M-x org-files-db-show-query-ad-hoc~ shows the rows in a result buffer, see [[*Result buffer][Result buffer]]. ~g~ runs the ad-hoc query again on the same sources.
+- ~M-x org-files-db-search-ad-hoc~ searches the text of the sources, see [[*Full text search][Full text search]].
+
+The sources are the marked files in Dired (or the file or directory at point), else the file of the current buffer, else a file or directory that you read from the minibuffer. A prefix argument searches directories recursively. These commands always use the default configuration.
+
+From Lisp, pass ~:sources~ (a list of file and directory names) and ~:recursive~ to ~org-files-db-query~, ~org-files-db-query-results~ and ~org-files-db-show-query~:
+
+#+begin_src emacs-lisp
+(org-files-db-query '(headings (todo "NEXT")) :sources '("~/notes/todo.org"))
+(org-files-db-query '(fs-files (extension "pdf")) :sources '("~/Downloads") :recursive t)
+#+end_src
+
+The configuration only supplies the TODO keywords, link protocols and time zone. Without any configuration, ~orgfdb~ uses its built-in settings. ~org-files-db-show-hidden~ applies to ~fs-files~ and ~fs-dirs~.
+
+Limits of ad-hoc results:
+
+- Opening results and directories works. Links without a resolved target open as Org would open them from their file.
+- Actions that need the index stop with a message before any process starts: link insertion, outline export (also ~org-files-db-outline-query~ with ~:sources~), and file and directory rename.
+- There are no ad-hoc views, cache or watch mode.
+- Queries that need link resolution (such as ~status~, ~target~ or ~links-to~) fail in ~orgfdb~.
+- ~orgfdb~ reads the files from disk and does not see unsaved changes in buffers.
+- Ids of ad-hoc results are valid for one run only.
 
 ** Columns
 
@@ -233,6 +262,8 @@ A heading matches when all words occur in its title or body, also on different l
 The search starts only when the input has at least ~org-files-db-search-min-input~ characters (default ~3~). The face ~org-files-db-search-match~ marks the match.
 
 Search needs ~fts5_enabled = true~ in the ~orgfdb~ configuration, and ~index_body_text = true~ to find body text. Run ~orgfdb rebuild~ after you change them. Search needs an ~orgfdb~ with ~search --occurrences~.
+
+~M-x org-files-db-search-ad-hoc~ searches files and directories outside the index, see [[*Ad-hoc queries][Ad-hoc queries]]. From Lisp, ~org-files-db-search~, ~org-files-db-search-title~ and ~org-files-db-search-body~ take the optional arguments ~config~, ~sources~ and ~recursive~, and ~org-files-db-search-occurrences~ takes ~sources~ and ~recursive~ after ~config~ and ~substring~. Ad-hoc search needs an ~orgfdb~ that supports ~--source~ for ~search~.
 
 * Result actions
 

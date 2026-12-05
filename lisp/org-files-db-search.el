@@ -32,6 +32,7 @@
 (require 'org-files-db-core)
 (require 'org-files-db-process)
 (require 'org-files-db-actions)
+(require 'org-files-db-query)
 
 (defvar org-files-db-search--history nil
   "History for `org-files-db-search' expressions.")
@@ -104,20 +105,34 @@ A row without occurrences yields one occurrence at its heading."
   "Where `org-files-db-search-occurrences' searches: `title', `body' or nil.
 Nil searches both.  The scoped commands bind it.")
 
-(defun org-files-db-search-occurrences (expression &optional config substring)
+(defvar org-files-db-search--sources nil
+  "Ad-hoc sources `org-files-db-search-occurrences' searches, or nil.
+Nil searches the index. The search commands bind it.")
+
+(defvar org-files-db-search--recursive nil
+  "Non-nil makes the directories of `org-files-db-search--sources' recursive.")
+
+(defun org-files-db-search-occurrences
+    (expression &optional config substring sources recursive)
   "Return the occurrences that FTS5 EXPRESSION matches as a list.
 Each element is an `org-files-db-search-occurrence', in result rank order
 and then in source order.  CONFIG is a name from `org-files-db-configs';
 nil uses the default.  Non-nil SUBSTRING searches the substring index.
+SOURCES is a list of files and directories to search instead of the index;
+non-nil RECURSIVE searches directories recursively. Without any
+configuration, orgfdb uses its built-in settings for SOURCES.
 `org-files-db-search--scope' limits the search to titles or bodies."
-  (let* ((config-name (org-files-db-process--config-name config))
+  (let* ((sources (org-files-db-query--check-sources sources recursive))
+         (config-name (org-files-db-query--optional-config-name config sources))
          (rows (org-files-db-process--call-json
                 (append (list "search" "--format" "json" "--occurrences")
                         (pcase org-files-db-search--scope
                           ('title (list "--title"))
                           ('body (list "--body")))
                         (and substring (list "--substring"))
-                        (org-files-db-process--config-arguments config-name)
+                        (org-files-db-query--source-arguments sources recursive)
+                        (and config-name
+                             (org-files-db-process--config-arguments config-name))
                         (list expression)))))
     (org-files-db-search--group-occurrences
      (mapcan #'org-files-db-search--row-occurrences (append rows nil)))))
@@ -262,7 +277,8 @@ Signal a `user-error' when INPUT gives no search expression."
       (user-error "Substring search needs a word of at least 3 characters"))
     (org-files-db-search--rank
      (org-files-db-search-occurrences
-      expression config (eq org-files-db-search-input-style 'substring))
+      expression config (eq org-files-db-search-input-style 'substring)
+      org-files-db-search--sources org-files-db-search--recursive)
      (org-files-db-search--words input))))
 
 (defun org-files-db-search--input-long-enough-p (input)
@@ -306,41 +322,61 @@ Signal a `user-error' when INPUT gives no search expression."
                 candidates))))
 
 ;;;###autoload
-(defun org-files-db-search-title (&optional config)
+(defun org-files-db-search-title (&optional config sources recursive)
   "Search heading titles only and open the selected occurrence.
 Like `org-files-db-search', but body text is not searched.  CONFIG is a
-name from `org-files-db-configs'; with a prefix argument, select it first."
+name from `org-files-db-configs'; with a prefix argument, select it first.
+SOURCES and RECURSIVE search ad-hoc files and directories, see
+`org-files-db-search'."
   (interactive
    (list (org-files-db-process--interactive-config-name current-prefix-arg)))
   (let ((org-files-db-search--scope 'title))
-    (org-files-db-search config)))
+    (org-files-db-search config sources recursive)))
 
 ;;;###autoload
-(defun org-files-db-search-body (&optional config)
+(defun org-files-db-search-body (&optional config sources recursive)
   "Search heading body text only and open the selected occurrence.
 Like `org-files-db-search', but titles are not searched.  CONFIG is a
-name from `org-files-db-configs'; with a prefix argument, select it first."
+name from `org-files-db-configs'; with a prefix argument, select it first.
+SOURCES and RECURSIVE search ad-hoc files and directories, see
+`org-files-db-search'."
   (interactive
    (list (org-files-db-process--interactive-config-name current-prefix-arg)))
   (let ((org-files-db-search--scope 'body))
-    (org-files-db-search config)))
+    (org-files-db-search config sources recursive)))
 
 ;;;###autoload
-(defun org-files-db-search (&optional config)
+(defun org-files-db-search (&optional config sources recursive)
   "Search heading titles and bodies and open the selected occurrence.
 By default each input word matches the start of a word, in any order;
 see `org-files-db-search-input-style' for raw FTS5 expressions.
 Read the expression first, at least `org-files-db-search-min-input'
-characters, and then select an occurrence.  CONFIG is a name from
+characters, and then select an occurrence. CONFIG is a name from
 `org-files-db-configs'; with a prefix argument, select it first.
+SOURCES is a list of files and directories to search instead of the index;
+non-nil RECURSIVE searches directories recursively.
 Return the selected `org-files-db-search-occurrence'."
   (interactive
    (list (org-files-db-process--interactive-config-name current-prefix-arg)))
-  (let ((occurrence (org-files-db-search--read-with-completion config)))
+  (let* ((org-files-db-search--sources sources)
+         (org-files-db-search--recursive recursive)
+         (occurrence (org-files-db-search--read-with-completion config)))
     (unless occurrence
       (user-error "No occurrence selected"))
     (org-files-db-search-open-occurrence occurrence)
     occurrence))
+
+;;;###autoload
+(defun org-files-db-search-ad-hoc (sources &optional recursive)
+  "Search the text of SOURCES instead of the index and open an occurrence.
+SOURCES is a list of files and directories. Non-nil RECURSIVE searches
+directories recursively. See `org-files-db-search'.
+
+Interactively, SOURCES are the marked files in Dired, else the file of the
+current buffer, else a file or directory read from the minibuffer.
+A prefix argument searches directories recursively."
+  (interactive (list (org-files-db-query--read-sources) current-prefix-arg))
+  (org-files-db-search nil sources (and recursive t)))
 
 (provide 'org-files-db-search)
 

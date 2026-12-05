@@ -76,19 +76,47 @@ Org query targets always return nil because hidden-entry visibility is a
 filesystem-only option."
   (and (memq target '(fs-files fs-dirs)) show-hidden))
 
+(defun org-files-db-query--check-sources (sources recursive)
+  "Validate ad-hoc SOURCES and RECURSIVE and return the expanded sources.
+Signal a `user-error' unless SOURCES is nil or a list of non-empty strings,
+or when RECURSIVE is non-nil without SOURCES."
+  (unless (and (listp sources)
+               (cl-every (lambda (source)
+                           (and (stringp source) (not (string-empty-p source))))
+                         sources))
+    (user-error "Ad-hoc sources must be a list of file names: %S" sources))
+  (when (and recursive (null sources))
+    (user-error "Recursive needs ad-hoc sources"))
+  (mapcar #'expand-file-name sources))
+
+(defun org-files-db-query--source-arguments (sources recursive)
+  "Return the orgfdb arguments for ad-hoc SOURCES and RECURSIVE."
+  (append (mapcan (lambda (source) (list "--source" source)) sources)
+          (and recursive (list "--recursive"))))
+
+(defun org-files-db-query--optional-config-name (config sources)
+  "Return the configuration name for CONFIG, or nil without one.
+Only a query of ad-hoc SOURCES may run without any configuration, then
+orgfdb uses its built-in settings."
+  (unless (and sources (null config) (null org-files-db-default-config))
+    (org-files-db-process--config-name config)))
+
 (cl-defun org-files-db-query-results
     (query &key config columns (sort nil sort-supplied-p) row-source
-           (show-hidden org-files-db-show-hidden))
+           (show-hidden org-files-db-show-hidden) sources recursive)
   "Return prepared Rust presentation data for structural QUERY.
 CONFIG is a name from `org-files-db-configs'.  When CONFIG is nil, use the
 configured default.  COLUMNS, SORT, and ROW-SOURCE use the flat Emacs
 presentation forms.  SHOW-HIDDEN includes hidden entries for filesystem
-queries when non-nil.  This function does not open completion or run an
-action."
-  (let* ((target (org-files-db-query--target query))
+queries when non-nil. SOURCES is a list of files and directories to query
+instead of the index; RECURSIVE searches directory sources recursively.
+Without any configuration, orgfdb uses its built-in settings for SOURCES.
+This function does not open completion or run an action."
+  (let* ((sources (org-files-db-query--check-sources sources recursive))
+         (target (org-files-db-query--target query))
          (show-hidden
           (org-files-db-query--effective-show-hidden target show-hidden))
-         (config-name (org-files-db-process--config-name config))
+         (config-name (org-files-db-query--optional-config-name config sources))
          (effective-columns (or columns (org-files-db-presentation--default-columns target)))
          (effective-sort
           (if sort-supplied-p sort (org-files-db-presentation--default-sort target)))
@@ -101,12 +129,15 @@ action."
                  "--format" "presentation-json"
                  "--presentation-spec-json" spec-json)
            (and show-hidden (list "--hidden"))
-           (org-files-db-process--config-arguments config-name)
+           (org-files-db-query--source-arguments sources recursive)
+           (and config-name (org-files-db-process--config-arguments config-name))
            (list (org-files-db-query--string query)))))
     (let ((presentation
            (org-files-db-presentation--decode
             (org-files-db-process--call-json arguments))))
-      (setf (org-files-db-presentation-config presentation) config-name)
+      (setf (org-files-db-presentation-config presentation) config-name
+            (org-files-db-presentation-sources presentation) sources
+            (org-files-db-presentation-recursive presentation) (and recursive t))
       presentation)))
 
 (defun org-files-db-query--effective-action (target action)
@@ -142,6 +173,7 @@ names. OUTPUT is an optional output shape name such as \"outline\".
 CONFIG defaults to the configuration of PRESENTATION. DATABASE-ID and
 GENERATION give the index state directly and may replace PRESENTATION, which
 is then nil. Signal `org-files-db-stale-index' when the index changed."
+  (org-files-db-presentation--require-index presentation "Reloading results")
   (let* ((config-name (org-files-db-process--config-name
                        (or config (org-files-db-presentation-config presentation))))
          (database-id (or database-id
@@ -191,12 +223,14 @@ CONFIG defaults to the configuration of PRESENTATION. Signal
 ;;;###autoload
 (cl-defun org-files-db-query
     (query &key config columns (sort nil sort-supplied-p) row-source action
-           (show-hidden org-files-db-show-hidden))
+           (show-hidden org-files-db-show-hidden) sources recursive)
   "Run structural QUERY, select one result, and execute its action.
 CONFIG is a name from `org-files-db-configs'.  COLUMNS, SORT, and ROW-SOURCE
 override the configured presentation defaults.  ACTION overrides the default
 action for the query target.  SHOW-HIDDEN includes hidden entries for
-filesystem queries when non-nil.  Return the selected action record.
+filesystem queries when non-nil. SOURCES is a list of files and directories
+to query instead of the index; RECURSIVE searches directory sources
+recursively. Return the selected action record.
 
 With an interactive prefix argument, select the configuration before running
 the query."
@@ -210,12 +244,46 @@ the query."
          (arguments (list :config config
                           :columns columns
                           :row-source row-source
-                          :show-hidden show-hidden))
+                          :show-hidden show-hidden
+                          :sources sources
+                          :recursive recursive))
          (arguments (if sort-supplied-p
                         (append arguments (list :sort sort))
                       arguments))
          (presentation (apply #'org-files-db-query-results query arguments)))
     (org-files-db-query--run-presentation-action presentation target effective-action)))
+
+;;; Ad-hoc sources
+
+(declare-function dired-get-marked-files "dired")
+
+(defun org-files-db-query--read-sources ()
+  "Return the expanded default ad-hoc sources for an interactive command.
+Use the marked files or the file at point in Dired, else the file of the
+current buffer, else a file or directory read from the minibuffer."
+  (mapcar #'expand-file-name
+          (cond
+           ((derived-mode-p 'dired-mode)
+            (or (delq nil (dired-get-marked-files))
+                (user-error "No file at point")))
+           (buffer-file-name (list buffer-file-name))
+           (t (list (read-file-name "Ad-hoc source: " nil nil t))))))
+
+;;;###autoload
+(defun org-files-db-query-ad-hoc (query sources &optional recursive)
+  "Run structural QUERY on SOURCES instead of the index.
+SOURCES is a list of files and directories. Select one result and execute
+its action like `org-files-db-query'. Non-nil RECURSIVE searches directory
+sources recursively. Only the TODO keywords, link protocols and time zone of
+the default configuration apply.
+
+Interactively, SOURCES are the marked files in Dired, else the file of the
+current buffer, else a file or directory read from the minibuffer.
+A prefix argument searches directories recursively."
+  (interactive
+   (let ((sources (org-files-db-query--read-sources)))
+     (list (org-files-db-query--read-query) sources current-prefix-arg)))
+  (org-files-db-query query :sources sources :recursive (and recursive t)))
 
 (provide 'org-files-db-query)
 
