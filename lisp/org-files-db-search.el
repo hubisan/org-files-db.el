@@ -321,6 +321,133 @@ Signal a `user-error' when INPUT gives no search expression."
                  nil t)
                 candidates))))
 
+;;; Live search
+
+(defconst org-files-db-search--live-cache-size 16
+  "Number of recent inputs whose live candidates `org-files-db-search' keeps.")
+
+(defconst org-files-db-search--passthrough-style
+  '(org-files-db-search-passthrough
+    org-files-db-search--passthrough-try
+    org-files-db-search--passthrough-all
+    "Show the live search candidates without filtering them.")
+  "Completion style entry of the live `org-files-db-search'.")
+
+(defun org-files-db-search--passthrough-all (string table pred _point)
+  "Return all candidates of TABLE for STRING and PRED, unfiltered.
+The base size is 0, so the candidates replace the whole input."
+  (let ((all (all-completions string table pred)))
+    (and all (nconc all 0))))
+
+(defun org-files-db-search--passthrough-try (string table pred point)
+  "Try to complete STRING with TABLE and PRED, never changing the input.
+POINT is the cursor position in STRING."
+  (let ((all (all-completions string table pred)))
+    (cond
+     ((null all) nil)
+     ((cdr all) (cons string point))
+     ((equal (car all) string) t)
+     (t (cons (car all) (length (car all)))))))
+
+(defun org-files-db-search--live-setup ()
+  "Make the minibuffer show live search candidates without filtering.
+Run in the minibuffer, so nested minibuffers keep the user's settings."
+  (setq-local completion-styles-alist
+              (cons org-files-db-search--passthrough-style
+                    completion-styles-alist))
+  (setq-local completion-styles '(org-files-db-search-passthrough))
+  (setq-local completion-category-overrides
+              (cons '(org-files-db-search-occurrence
+                      (styles org-files-db-search-passthrough))
+                    completion-category-overrides))
+  (setq-local completion-category-defaults nil))
+
+(defun org-files-db-search--invalid-input-p (err)
+  "Return non-nil when the error ERR is orgfdb rejecting the search input."
+  (and (eq (car-safe err) 'org-files-db-cli-error)
+       (equal (nth 4 err) "query-invalid")))
+
+(defun org-files-db-search--live-search (input config)
+  "Return the candidates of INPUT with CONFIG and whether they may be cached.
+Report errors other than an invalid expression with `message'. The value
+is (CANDIDATES . CACHEABLE)."
+  (condition-case err
+      (cons (org-files-db-search--candidates
+             (org-files-db-search--input-occurrences input config))
+            t)
+    (org-files-db-cli-error
+     (if (org-files-db-search--invalid-input-p err)
+         (cons nil t)
+       (message "%s" (error-message-string err))
+       (cons nil nil)))
+    (error
+     (message "%s" (error-message-string err))
+     (cons nil nil))))
+
+(defun org-files-db-search--live-candidates (input config cache)
+  "Return the candidate alist for INPUT with CONFIG, using CACHE.
+CACHE is a cons whose car is an alist of recent results, most recent
+first. The search runs synchronously. Emacs may interrupt it, for example
+when a completion UI such as Vertico finds pending input; the interrupt is
+a throw that this function does not catch, so nothing is cached then. On
+interruption `call-process' sends SIGINT to the read-only orgfdb process and
+waits for it, and `org-files-db-process--run-process' deletes its stderr
+file. Emacs may show \"Waiting for process to die\" briefly."
+  (let ((expression (and (org-files-db-search--input-long-enough-p input)
+                         (org-files-db-search--expression input))))
+    (when expression
+      (if-let* ((hit (assoc expression (car cache))))
+          (progn
+            (setcar cache (cons hit (delq hit (car cache))))
+            (cdr hit))
+        (let ((result (org-files-db-search--live-search input config)))
+          (when (cdr result)
+            (setcar cache (take org-files-db-search--live-cache-size
+                                (cons (cons expression (car result))
+                                      (car cache)))))
+          (car result))))))
+
+(defun org-files-db-search--live-table (config state)
+  "Return a completion table with the live matches for CONFIG.
+STATE is a cons that the table sets to (INPUT . CANDIDATES) for the input
+whose candidate alist the user sees."
+  (let ((cache (list nil)))
+    (lambda (string pred action)
+      (pcase action
+        ('metadata
+         '(metadata (category . org-files-db-search-occurrence)
+                    (display-sort-function . identity)
+                    (cycle-sort-function . identity)))
+        (`(boundaries . ,_) nil)
+        ('lambda (and (assoc string (cdr state)) t))
+        (_
+         (unless (assoc string (cdr state))
+           (setcdr state (org-files-db-search--live-candidates
+                          string config cache))
+           (setcar state string))
+         (let ((strings (seq-filter (lambda (candidate)
+                                      (or (null pred) (funcall pred candidate)))
+                                    (mapcar #'car (cdr state)))))
+           (pcase action
+             ('t strings)
+             (_ (cond ((null strings) nil)
+                      ((assoc string (cdr state)) t)
+                      (t string))))))))))
+
+(defun org-files-db-search--read-live (config)
+  "Read one occurrence with candidates that update while typing, using CONFIG."
+  (let* ((state (cons nil nil))
+         (table (org-files-db-search--live-table config state))
+         (selected (minibuffer-with-setup-hook
+                       (:append #'org-files-db-search--live-setup)
+                     (let ((history-add-new-input nil))
+                       (completing-read "orgfdb search: " table nil t nil
+                                        'org-files-db-search--history))))
+         (occurrence (cdr (assoc selected (cdr state)))))
+    (when (and occurrence (car state))
+      (add-to-history 'org-files-db-search--history (car state)))
+    occurrence))
+
 ;;;###autoload
 (defun org-files-db-search-title (&optional config sources recursive)
   "Search heading titles only and open the selected occurrence.
@@ -351,7 +478,9 @@ SOURCES and RECURSIVE search ad-hoc files and directories, see
 By default each input word matches the start of a word, in any order;
 see `org-files-db-search-input-style' for raw FTS5 expressions.
 Read the expression first, at least `org-files-db-search-min-input'
-characters, and then select an occurrence. CONFIG is a name from
+characters, and then select an occurrence. With non-nil
+`org-files-db-search-live' and no SOURCES, one prompt shows the matches
+while you type instead. CONFIG is a name from
 `org-files-db-configs'; with a prefix argument, select it first.
 SOURCES is a list of files and directories to search instead of the index;
 non-nil RECURSIVE searches directories recursively.
@@ -360,7 +489,9 @@ Return the selected `org-files-db-search-occurrence'."
    (list (org-files-db-process--interactive-config-name current-prefix-arg)))
   (let* ((org-files-db-search--sources sources)
          (org-files-db-search--recursive recursive)
-         (occurrence (org-files-db-search--read-with-completion config)))
+         (occurrence (if (and org-files-db-search-live (not sources))
+                         (org-files-db-search--read-live config)
+                       (org-files-db-search--read-with-completion config))))
     (unless occurrence
       (user-error "No occurrence selected"))
     (org-files-db-search-open-occurrence occurrence)
