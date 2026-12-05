@@ -3942,6 +3942,17 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
             (expect (snapshot) :to-equal before)
             (expect org-files-db-directory--last-operation :to-be-truthy)))))))
 
+(defmacro org-files-db-test--with-embark-mode (&rest body)
+  "Run BODY with `org-files-db-embark-mode' enabled.
+Skip the spec when Embark is not available. Disable the mode afterwards."
+  (declare (indent 0))
+  `(progn
+     (unless (require 'embark nil t)
+       (buttercup-skip "Embark is not available"))
+     (unwind-protect
+         (progn (org-files-db-embark-mode 1) ,@body)
+       (org-files-db-embark-mode -1))))
+
 (describe "directory entry points"
   (let (root)
     (before-each
@@ -3991,10 +4002,9 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
           (expect (buffer-string) :to-match " other$"))))
 
     (it "binds M in the Embark file map"
-      (unless (require 'embark nil t)
-        (buttercup-skip "Embark is not available"))
-      (expect (lookup-key embark-file-map "M")
-              :to-be 'org-files-db-embark-rename-directory))
+      (org-files-db-test--with-embark-mode
+        (expect (lookup-key embark-file-map "M")
+                :to-be 'org-files-db-embark-rename-directory)))
 
     (it "renames the directory chosen in Embark, asking for the destination"
       (spy-on 'read-directory-name :and-return-value "neu")
@@ -4034,10 +4044,51 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
                 :to-equal 0)))
 
     (it "registers the keymap in embark-keymap-alist"
+      (org-files-db-test--with-embark-mode
+        (expect (cdr (assq 'org-files-db-result embark-keymap-alist))
+                :to-be 'org-files-db-embark-result-map)))
+
+    (it "registers nothing in Embark until the mode is enabled"
       (unless (require 'embark nil t)
         (buttercup-skip "Embark is not available"))
-      (expect (cdr (assq 'org-files-db-result embark-keymap-alist))
-              :to-be 'org-files-db-embark-result-map))
+      (expect org-files-db-embark-mode :to-be nil)
+      (expect (assq 'org-files-db-result embark-keymap-alist) :to-be nil)
+      (expect (lookup-key embark-file-map "M") :not :to-be
+              'org-files-db-embark-rename-directory))
+
+    (it "removes its Embark registrations when the mode is disabled"
+      (org-files-db-test--with-embark-mode)
+      (expect (assq 'org-files-db-result embark-keymap-alist) :to-be nil)
+      (expect (assq 'org-files-db-result embark-exporters-alist) :to-be nil)
+      (expect (memq #'org-files-db-embark--export-target
+                    embark-target-finders)
+              :to-be nil)
+      (expect (lookup-key embark-file-map "M") :not :to-be
+              'org-files-db-embark-rename-directory)
+      (expect (keymap-parent org-files-db-embark-result-map) :to-be nil))
+
+    (it "stays off with a user error when Embark is not installed"
+      (let ((require-function (symbol-function 'require)))
+        (cl-letf (((symbol-function 'require)
+                   (lambda (feature &rest args)
+                     (unless (eq feature 'embark)
+                       (apply require-function feature args)))))
+          (unwind-protect
+              (progn
+                (expect (org-files-db-embark-mode 1) :to-throw 'user-error)
+                (expect org-files-db-embark-mode :to-be nil))
+            (org-files-db-embark-mode -1)))))
+
+    (it "keeps a binding of M in the Embark file map that is not its own"
+      (unless (require 'embark nil t)
+        (buttercup-skip "Embark is not available"))
+      (unwind-protect
+          (progn
+            (keymap-set embark-file-map "M" #'ignore)
+            (org-files-db-test--with-embark-mode
+              (expect (keymap-lookup embark-file-map "M") :to-be 'ignore))
+            (expect (keymap-lookup embark-file-map "M") :to-be 'ignore))
+        (keymap-unset embark-file-map "M" t)))
 
     (it "binds each key to its Embark command"
       (dolist (case cases)
@@ -4126,10 +4177,9 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
         (expect seen :to-equal result)))
 
     (it "keeps the general Embark actions such as export"
-      (unless (require 'embark nil t)
-        (buttercup-skip "Embark is not available"))
-      (expect (lookup-key org-files-db-embark-result-map "E")
-              :to-be 'embark-export))
+      (org-files-db-test--with-embark-mode
+        (expect (lookup-key org-files-db-embark-result-map "E")
+                :to-be 'embark-export)))
 
     (it "signals a user error without any presentation"
       (expect (org-files-db-embark-open-result "plain") :to-throw 'user-error))
@@ -4241,13 +4291,12 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
             (expect (org-files-db-embark--export-target) :to-be nil)))
 
         (it "registers the exporter and target finder"
-          (unless (require 'embark nil t)
-            (buttercup-skip "Embark is not available"))
-          (expect (cdr (assq 'org-files-db-result embark-exporters-alist))
-                  :to-be 'org-files-db-embark-export)
-          (expect (memq #'org-files-db-embark--export-target
-                        embark-target-finders)
-                  :to-be-truthy))))))
+          (org-files-db-test--with-embark-mode
+            (expect (cdr (assq 'org-files-db-result embark-exporters-alist))
+                    :to-be 'org-files-db-embark-export)
+            (expect (memq #'org-files-db-embark--export-target
+                          embark-target-finders)
+                    :to-be-truthy)))))))
 
 (defun org-files-db-test--outline-trim (node matched)
   "Return outline NODE with MATCHED flags set and unmatched leaves removed.

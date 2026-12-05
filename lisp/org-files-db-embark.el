@@ -25,9 +25,11 @@
 
 ;; Result actions as Embark actions for the `org-files-db-result' completion
 ;; category, and an exporter that lists the currently filtered rows in an
-;; `org-files-db-export-mode' buffer (see `org-files-db-results'). Embark is
-;; never required here: everything is registered only once Embark has been
-;; loaded.
+;; `org-files-db-export-mode' buffer (see `org-files-db-results'). Loading
+;; this file does not load Embark. The global minor mode
+;; `org-files-db-embark-mode' loads Embark and registers the keymap, the
+;; exporter, the target finder and the directory rename action; disabling it
+;; removes them again.
 ;;
 ;; Two Embark behaviours shape this file:
 ;;
@@ -145,16 +147,60 @@ Insert one line per candidate in the given order in a new buffer in
       (org-files-db-results--insert candidates))
     (pop-to-buffer-same-window buffer)))
 
-(with-eval-after-load 'embark
+(defconst org-files-db-embark--keymap-entry
+  '(org-files-db-result . org-files-db-embark-result-map)
+  "Entry of `org-files-db-embark-mode' in `embark-keymap-alist'.")
+
+(defconst org-files-db-embark--exporter-entry
+  '(org-files-db-result . org-files-db-embark-export)
+  "Entry of `org-files-db-embark-mode' in `embark-exporters-alist'.")
+
+(defun org-files-db-embark--enable ()
+  "Register the org-files-db keymaps, exporter and target finder in Embark."
   ;; Keep the general actions such as `embark-export' on E.
   (set-keymap-parent org-files-db-embark-result-map embark-general-map)
   (unless (lookup-key embark-file-map "M")
-    (define-key embark-file-map "M" #'org-files-db-embark-rename-directory))
-  (add-to-list 'embark-keymap-alist
-               '(org-files-db-result . org-files-db-embark-result-map))
-  (add-to-list 'embark-exporters-alist
-               '(org-files-db-result . org-files-db-embark-export))
+    (keymap-set embark-file-map "M" #'org-files-db-embark-rename-directory))
+  (add-to-list 'embark-keymap-alist org-files-db-embark--keymap-entry)
+  (add-to-list 'embark-exporters-alist org-files-db-embark--exporter-entry)
   (add-to-list 'embark-target-finders #'org-files-db-embark--export-target))
+
+(defun org-files-db-embark--disable ()
+  "Remove what `org-files-db-embark--enable' registered in Embark.
+Keep a binding of M in `embark-file-map' that is not ours."
+  (set-keymap-parent org-files-db-embark-result-map nil)
+  (when (featurep 'embark)
+    (when (eq (keymap-lookup embark-file-map "M")
+              #'org-files-db-embark-rename-directory)
+      (keymap-unset embark-file-map "M" t))
+    (setq embark-keymap-alist
+          (delete org-files-db-embark--keymap-entry embark-keymap-alist))
+    (setq embark-exporters-alist
+          (delete org-files-db-embark--exporter-entry embark-exporters-alist))
+    (setq embark-target-finders
+          (delq #'org-files-db-embark--export-target embark-target-finders))))
+
+;;;###autoload
+(define-minor-mode org-files-db-embark-mode
+  "Toggle the Embark actions and the Embark export for org-files-db results.
+Enabling the mode loads Embark. It binds the actions of
+`org-files-db-embark-result-map' to the `org-files-db-result' completion
+category, lets `embark-export' list the filtered results in an
+`org-files-db-export-mode' buffer and binds M in `embark-file-map' to
+`org-files-db-embark-rename-directory' unless M already has a binding.
+Disabling the mode removes these again. Without Embark, the mode
+stays off and signals a user error."
+  :global t
+  :group 'org-files-db
+  :lighter nil
+  (cond
+   ((not org-files-db-embark-mode)
+    (org-files-db-embark--disable))
+   ((require 'embark nil t)
+    (org-files-db-embark--enable))
+   (t
+    (setq org-files-db-embark-mode nil)
+    (user-error "Embark is not installed"))))
 
 (provide 'org-files-db-embark)
 

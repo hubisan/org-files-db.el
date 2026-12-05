@@ -10,7 +10,7 @@ This package is the Emacs client for [[https://github.com/hubisan/org-files-db][
 
 - Emacs 29.3 or newer
 - The ~orgfdb~ executable, on your ~PATH~ or with an explicit path
-- Optional: [[https://github.com/oantolin/embark][Embark]], for actions on results and for the export of the filtered results
+- Optional: [[https://github.com/oantolin/embark][Embark]], for actions on results and for the export of the filtered results. Enable it with ~org-files-db-embark-mode~, see [[*Embark integration][Embark integration]].
 
 * Quick start
 
@@ -280,10 +280,10 @@ The package has these actions:
 
 - ~org-files-db-actions-open-result~ opens a heading, a file, or the source of a link, at its position.
 - ~org-files-db-actions-open-directory~ opens the parent directory of a file or root result in Dired. Set ~org-files-db-file-action~ to this function or use it as a view's ~:action~.
-- Filesystem file results open with ~find-file~. Directory results open in Dired. With Embark, ~d~ opens a file's containing directory or opens the selected directory itself.
+- Filesystem file results open with ~find-file~. Directory results open in Dired. With ~org-files-db-embark-mode~ on, ~d~ opens a file's containing directory or opens the selected directory itself.
 - ~org-files-db-actions-open-link-target~ opens the target of a link result. If ~orgfdb~ resolved the target (found it in the index), it opens the target heading or file. Org opens all other links, for example a web link, a directory or a file that is not in the index, as if you followed the link in its source file.
 - ~org-files-db-actions-follow-heading-link~ opens the first link of a heading directly at its target. The target is a file, a heading, or Dired for a directory. The action looks in the headline first and then in the section. For a file result, it uses the first link before the first heading. Emacs does not show the buffer of the heading, and closes it again if it was not open before.
-- ~org-files-db-actions-follow-or-open-heading~ follows a link in the headline itself, of any type. If the headline has no link, it opens the heading. Use it for headings that are links, for example an index or a path hierarchy of links to notes. With Embark, the key is ~j~. This view lists only headings with a link in the headline and follows that link. It needs a version of ~orgfdb~ with the ~source-context~ predicate:
+- ~org-files-db-actions-follow-or-open-heading~ follows a link in the headline itself, of any type. If the headline has no link, it opens the heading. Use it for headings that are links, for example an index or a path hierarchy of links to notes. With ~org-files-db-embark-mode~ on, the key is ~j~. This view lists only headings with a link in the headline and follows that link. It needs a version of ~orgfdb~ with the ~source-context~ predicate:
 
   #+begin_src emacs-lisp
   (setq org-files-db-views
@@ -305,7 +305,7 @@ Some actions need more data than the list shows, for example the link actions an
 ~M-x org-files-db-rename-directory~ renames a directory or moves it to a different parent directory. It also changes the ~file:~ links in the index that point into the directory. The command asks for the directory and for the new path. A name without a path keeps the directory in the same parent. If the parent of the new path does not exist, the command creates it. With a prefix argument, the command also asks for the configuration.
 
 - In Dired, the default directory is the directory at point. On a file line, it is the directory that Dired shows. After the change, Emacs updates the Dired buffer that shows the parent.
-- With Embark, ~M~ in the file action map (~embark-file-map~) runs ~org-files-db-embark-rename-directory~ on the directory at point or in the minibuffer. It asks only for the new path. If ~M~ already has a binding, Emacs keeps that binding.
+- With ~org-files-db-embark-mode~ on, ~M~ in the file action map (~embark-file-map~) runs ~org-files-db-embark-rename-directory~ on the directory at point or in the minibuffer. It asks only for the new path. If ~M~ already has a binding, Emacs keeps that binding.
 - The command changes links from files outside the directory to files inside it. These links keep their format, description, search option, and relative or absolute form. It also changes links to the directory itself.
 - Relative links between files inside the directory stay the same, unless they go through the directory name, for example ~../dir/file.org~. The command changes absolute links between files inside the directory.
 - When you move the directory to a different parent, the command also changes relative ~file:~ links from files inside the directory to files outside it. The links stay relative to the new location. Absolute links stay the same. A rename in the same parent does not change relative links.
@@ -344,7 +344,14 @@ If the query finds nothing, the buffer shows one line, "No results". When you sh
 
 * Embark integration
 
-You do not need Embark. Results use the completion category ~org-files-db-result~. When Embark is loaded, ~embark-act~ on a result offers the actions of ~org-files-db-embark-result-map~:
+You do not need Embark. To use it, enable the global minor mode ~org-files-db-embark-mode~. Enabling the mode loads Embark. Disabling the mode removes the actions again.
+
+#+begin_src emacs-lisp
+(with-eval-after-load 'embark
+  (org-files-db-embark-mode 1))
+#+end_src
+
+Results use the completion category ~org-files-db-result~. When ~org-files-db-embark-mode~ is on, ~embark-act~ on a result offers the actions of ~org-files-db-embark-result-map~:
 
 - ~o~ opens the result
 - ~d~ opens the directory containing a file or root result, or opens a filesystem directory result itself

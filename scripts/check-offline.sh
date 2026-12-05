@@ -34,7 +34,7 @@ rm -f lisp/*.elc
 
 step package-lint
 "$EMACS" -Q --batch "$@" -l package-lint \
-  --eval '(setq package-lint-main-file "lisp/org-files-db.el" package-lint-batch-fail-on-warnings nil)' \
+  --eval '(setq package-lint-main-file "lisp/org-files-db.el" package-lint-batch-fail-on-warnings t)' \
   -f package-lint-batch-and-exit lisp/*.el
 
 step checkdoc
