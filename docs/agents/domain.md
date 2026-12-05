@@ -1,14 +1,13 @@
 # Domain Docs
 
-This is a single-context Emacs package. Domain terms and durable design decisions are
-recorded only when work settles them; do not create glossary or ADR files speculatively.
+This is a single-context Emacs package. Domain terms and durable design decisions are recorded only
+when work settles them (see Record a decision).
 
 ## Before domain work
 
 - Read `.project/tasks/project-context.org` for the established goals, non-goals and
   decisions.
-- Read `README.org` for the public behavior and `docs/agents/WORKFLOW.md` for development
-  rules.
+- Read `README.org` for the public behavior.
 - If `GLOSSARY.md` or `docs/adr/` exists, read the entries relevant to the ticket. Their
   absence is normal; proceed without calling attention to it.
 

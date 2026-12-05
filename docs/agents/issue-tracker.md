@@ -11,8 +11,8 @@ numbers or switch repositories.
 ## Conventions
 
 - Read an issue with its comments and labels before acting on it.
-- Keep acceptance criteria as a Markdown task list. Triage state is represented by labels;
-  see `triage-labels.md`.
+- Keep acceptance criteria as a Markdown task list and tick each item when it is done.
+  Triage state is represented by labels; see `triage-labels.md`.
 - Use `Closes #<issue>` in a PR body when merging should close the ticket.
 - **PRs as a request surface: no.** External PRs are not included in triage discovery.
 - The `/wayfinder` skill defines maps, child tickets and blocking relationships; use its
@@ -34,7 +34,7 @@ issue.
 
 ## Wayfinding operations
 
-Follow `.agents/skills/wayfinder/SKILL.md` for map and ticket lifecycle. Represent maps as
+Follow the `wayfinder` skill for map and ticket lifecycle. Represent maps as
 `wayfinder:map` issues and decision tickets as child issues. Create tickets before wiring
 blocking edges. Use GitHub's native issue dependencies; the `blocked_by` API expects the
 blocker's database ID (`gh api ... --jq .id`), not its issue number. If native sub-issues or

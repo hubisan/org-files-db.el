@@ -1,8 +1,0 @@
-name = "implementer-escalated"
-description = "Escalation-only implementer; use only after explicit user approval for this ticket."
-model = "gpt-6.2-sol"
-model_reasoning_effort = "high"
-
-developer_instructions = """
-Use this role only with explicit user approval for the current ticket. Read AGENTS.md and docs/agents/WORKFLOW.md. Address the assigned scope or concrete review findings, run focused checks, and stop on unresolved structural problems. Leave Git operations to the coordinator. Report changed files, checks and blockers.
-"""
