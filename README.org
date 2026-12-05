@@ -1,22 +1,23 @@
-#+TITLE: org-files-db.el
+#+TITLE: org-files-db.el - Emacs client for org-files-db
 #+STARTUP: showall
 
 [[https://www.gnu.org/licenses/gpl-3.0][https://img.shields.io/badge/License-GPL%20v3-blue.svg]]
 [[https://github.com/hubisan/org-files-db.el/actions/workflows/ci.yml][https://github.com/hubisan/org-files-db.el/actions/workflows/ci.yml/badge.svg]]
 
-This package is the Emacs client for [[https://github.com/hubisan/org-files-db][org-files-db]], a command line tool written in Rust. Its executable is ~orgfdb~. org-files-db keeps your Org files in sync with a SQLite database (the index), and you query the index directly from Emacs. While a watcher runs, each change to a file updates the index automatically.
+This package is the *Emacs client* for [[https://github.com/hubisan/org-files-db][org-files-db]], a command line tool written in Rust. Its executable is ~orgfdb~. org-files-db keeps your Org files in sync with a SQLite database (the index), and you query the index directly from Emacs. While a watcher runs, each change to a file updates the index automatically.
 
 * Main features
 :PROPERTIES:
 :CUSTOM_ID: main-features
 :END:
 
-- Query Org headings, links and files, and the files and directories on disk. The query language is inspired by [[https://github.com/alphapapa/org-ql][org-ql]].
+- Query Org headings, links and files. The query language is inspired by [[https://github.com/alphapapa/org-ql][org-ql]].
 - Full text search: type a few words and jump to the matched line.
 - Act on a result: open it, insert a link to it, follow its link, or rename its file and update the links to it.
 - Watch mode keeps the index current, and cache mode prepares large views in advance.
 - Save queries as named views with their own columns, sort order and action.
 - Query files outside the index (ad-hoc), for example the marked files in Dired.
+- File search: find files and directories in the indexed directories, for example all PDF files.
 
 Examples:
 
@@ -27,8 +28,11 @@ Examples:
 ;; Headings that contain a broken link
 (org-files-db-query '(headings (has-link (links (status "broken")))))
 
-;; Files with the tag "project", as a table in a buffer
-(org-files-db-show-query '(files (tags "project")))
+;; Full text search: type a few words, then select the matched line
+(org-files-db-search)
+
+;; Open tasks in a file outside the index (ad-hoc)
+(org-files-db-query-ad-hoc '(headings (not (done))) '("~/Downloads/meeting.org"))
 #+end_src
 
 * Contents
