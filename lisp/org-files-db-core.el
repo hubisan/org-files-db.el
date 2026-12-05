@@ -386,6 +386,18 @@ Example:
   :type 'natnum
   :group 'org-files-db)
 
+(defcustom org-files-db-search-live nil
+  "Whether `org-files-db-search' shows the matches while you type.
+Nil reads the search input first and then one match. Non-nil reads one
+match whose candidates update from `org-files-db-search-min-input'
+characters on; each changed input runs orgfdb synchronously. Ad-hoc
+search with sources always reads the input first.
+Example:
+
+  (setq org-files-db-search-live t)"
+  :type 'boolean
+  :group 'org-files-db)
+
 (defcustom org-files-db-search-input-style 'words
   "How `org-files-db-search' reads the input.
 `words' searches each whitespace-separated word as a word prefix, in any

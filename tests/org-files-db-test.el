@@ -209,6 +209,7 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
                         org-files-db-file-action
                         org-files-db-link-action
                         org-files-db-views
+                        org-files-db-search-live
                         org-files-db-watch-startup-timeout))
       (expect (not (null (custom-variable-p variable))) :to-equal t))
     (dolist (face '(org-files-db-heading
@@ -389,6 +390,18 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
   (after-each
     (when (file-directory-p org-files-db-test--directory)
       (delete-directory org-files-db-test--directory t)))
+
+  (it "removes the stderr file when the process is interrupted"
+    (spy-on 'org-files-db-process--resolve-executable
+            :and-return-value "/bin/true")
+    (spy-on 'make-temp-file :and-call-through)
+    (spy-on 'call-process :and-call-fake
+            (lambda (&rest _) (throw 'org-files-db-test--interrupt t)))
+    (expect (catch 'org-files-db-test--interrupt
+              (org-files-db-process--run-process '("x")))
+            :to-equal t)
+    (let ((file (spy-context-return-value (spy-calls-first 'make-temp-file))))
+      (expect (file-exists-p file) :to-equal nil)))
 
   (it "resolves the configured executable without a shell"
     (let ((org-files-db-executable "orgfdb"))
@@ -5349,7 +5362,259 @@ SCHEDULED: <2026-10-02 Fri>
   (it "rejects a too short expression"
     (let ((org-files-db-search-min-input 3))
       (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "ab")))
-        (expect (org-files-db-search--read-expression) :to-throw 'user-error)))))
+        (expect (org-files-db-search--read-expression) :to-throw 'user-error))))
+
+  (describe "live search"
+    :var (state)
+    (before-each
+      (setq state (cons nil nil))
+      (spy-on 'org-files-db-actions--goto))
+
+    (defun org-files-db-test--live-strings (input)
+      "Return the candidate strings of the stubbed search for INPUT."
+      (cl-letf (((symbol-function 'org-files-db-process--run-process)
+                 #'org-files-db-test--search-process))
+        (mapcar #'car (org-files-db-search--candidates
+                       (org-files-db-search--input-occurrences input nil)))))
+
+    (defun org-files-db-test--live-error (kind status)
+      "Return a run-process fake that fails with KIND and STATUS."
+      (lambda (&rest _)
+        (list :status status :stdout ""
+              :stderr (format "{\"error\":{\"kind\":\"%s\",\"message\":\"boom\"}}"
+                              kind))))
+
+    (it "defines the option in Core, off by default"
+      (expect (get 'org-files-db-search-live 'custom-type) :to-equal 'boolean)
+      (expect (eval (car (get 'org-files-db-search-live 'standard-value)) t)
+              :to-equal nil))
+
+    (it "chooses the reader from the option and the sources"
+      (dolist (case '((nil nil org-files-db-search--read-with-completion)
+                      (t nil org-files-db-search--read-live)
+                      (t ("/n/a.org") org-files-db-search--read-with-completion)))
+        (pcase-let ((`(,live ,sources ,reader) case))
+          (let ((occurrence (org-files-db-search--make-occurrence
+                             :file "/n/a.org" :line 1 :byte-start 0))
+                (org-files-db-search-live live))
+            (spy-on 'org-files-db-search--read-with-completion
+                    :and-return-value occurrence)
+            (spy-on 'org-files-db-search--read-live :and-return-value occurrence)
+            (org-files-db-search nil sources)
+            (expect reader :to-have-been-called)
+            (expect (if (eq reader 'org-files-db-search--read-live)
+                        'org-files-db-search--read-with-completion
+                      'org-files-db-search--read-live)
+                    :not :to-have-been-called))))
+      (let ((org-files-db-search-live t)
+            scope)
+        (spy-on 'org-files-db-search--read-live :and-call-fake
+                (lambda (_config)
+                  (setq scope org-files-db-search--scope)
+                  (org-files-db-search--make-occurrence
+                   :file "/n/a.org" :line 1 :byte-start 0)))
+        (org-files-db-search-title)
+        (expect scope :to-equal 'title)))
+
+    (it "ignores the option in the ad-hoc command"
+      (let ((org-files-db-search-live t))
+        (spy-on 'read-string :and-return-value "test")
+        (spy-on 'completing-read :and-call-fake
+                (lambda (_prompt table &rest _)
+                  (car (all-completions "" table))))
+        (spy-on 'org-files-db-search--input-occurrences :and-return-value
+                (list (org-files-db-search--make-occurrence
+                       :heading-id 1 :title "T" :file "/n/a.org" :field 'body
+                       :line 3 :snippet "x" :ranges nil)))
+        (org-files-db-search-ad-hoc '("/n/a.org"))
+        (expect 'read-string :to-have-been-called)))
+
+    (it "shows candidates from the minimum input on, with the category"
+      (let ((org-files-db-search-min-input 3)
+            (table (org-files-db-search--live-table nil state)))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                #'org-files-db-test--search-process)
+        (expect (all-completions "te" table) :to-equal nil)
+        (expect 'org-files-db-process--run-process :not :to-have-been-called)
+        (let ((metadata (completion-metadata "" table nil)))
+          (expect (completion-metadata-get metadata 'category)
+                  :to-equal 'org-files-db-search-occurrence)
+          (expect (completion-metadata-get metadata 'display-sort-function)
+                  :to-equal #'identity)
+          (expect (completion-metadata-get metadata 'cycle-sort-function)
+                  :to-equal #'identity))
+        (expect (completion-boundaries "" table nil "") :to-equal '(0 . 0))
+        (expect 'org-files-db-process--run-process :not :to-have-been-called)
+        (expect (all-completions "test" table)
+                :to-equal (org-files-db-test--live-strings "test"))
+        (expect (length (all-completions "test" table)) :to-equal 2)))
+
+    (it "opens the selected candidate and keeps the input out of the history"
+      (let ((org-files-db-search-live t)
+            (org-files-db-search--history nil)
+            (selection nil))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                #'org-files-db-test--search-process)
+        (spy-on 'completing-read :and-call-fake
+                (lambda (_prompt table &rest _)
+                  (with-temp-buffer
+                    (run-hooks 'minibuffer-setup-hook)
+                    (setq selection
+                          (nth 1 (completion-all-completions "test" table nil 4)))
+                    (substring-no-properties selection))))
+        (let ((occurrence (org-files-db-search)))
+          (expect (org-files-db-search-occurrence-byte-start occurrence)
+                  :to-equal 0))
+        (expect 'org-files-db-actions--goto :to-have-been-called-with
+                "/n/a.org" 1 0)
+        (expect org-files-db-search--history :to-equal '("test"))))
+
+    (it "reports an empty selection"
+      (let ((org-files-db-search-live t))
+        (spy-on 'completing-read :and-return-value "")
+        (expect (org-files-db-search) :to-throw 'user-error)))
+
+    (it "does not let the completion style drop the candidates"
+      (let ((org-files-db-search-min-input 3)
+            (strings (org-files-db-test--live-strings "test")))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                #'org-files-db-test--search-process)
+        (with-temp-buffer
+          (let ((completion-styles '(basic))
+                (completion-category-overrides
+                 '((org-files-db-search-occurrence (styles basic))))
+                (table (org-files-db-search--live-table nil state)))
+            (org-files-db-search--live-setup)
+            (let* ((metadata (completion-metadata "test" table nil))
+                   (first (completion-all-completions "test" table nil 4 metadata))
+                   (second (completion-all-completions "test" table nil 4 metadata)))
+              (setcdr (last first) nil)
+              (setcdr (last second) nil)
+              (expect first :to-equal strings)
+              (expect first :not :to-be second))
+            (expect (completion-try-completion "test" table nil 4)
+                    :to-equal '("test" . 4))
+            (setq state (cons nil nil)
+                  table (org-files-db-search--live-table nil state))
+            (spy-on 'org-files-db-search--input-occurrences :and-return-value
+                    (list (org-files-db-search--make-occurrence
+                           :heading-id 1 :title "T" :file "/n/a.org" :field 'body
+                           :line 3 :snippet "x" :ranges nil)))
+            (expect (completion-try-completion "test" table nil 4)
+                    :to-equal (cons (car (all-completions "test" table))
+                                    (length (car (all-completions "test" table)))))))))
+
+    (it "reuses the results of recent inputs"
+      (let ((org-files-db-search-min-input 3)
+            (table (org-files-db-search--live-table nil state)))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                #'org-files-db-test--search-process)
+        (dolist (input '("test" "tests" "test" "test "))
+          (all-completions input table))
+        (expect (spy-calls-count 'org-files-db-process--run-process)
+                :to-equal 2)))
+
+    (it "evicts the oldest input when the cache is full"
+      (let ((org-files-db-search-min-input 1)
+            (org-files-db-search--live-cache-size 2)
+            (table (org-files-db-search--live-table nil state)))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                #'org-files-db-test--search-process)
+        (dolist (input '("a" "b" "c" "a"))
+          (all-completions input table))
+        (expect (spy-calls-count 'org-files-db-process--run-process)
+                :to-equal 4)))
+
+    (it "does not cache an interrupted computation"
+      (let ((org-files-db-search-min-input 3)
+            (table (org-files-db-search--live-table nil state))
+            (interrupt t))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                (lambda (&rest args)
+                  (when interrupt
+                    (setq interrupt nil)
+                    (throw 'org-files-db-test--interrupt t))
+                  (apply #'org-files-db-test--search-process args)))
+        (expect (catch 'org-files-db-test--interrupt
+                  (all-completions "test" table))
+                :to-equal t)
+        ;; The same input searches again and finds both candidates.
+        (expect (length (all-completions "test" table)) :to-equal 2)))
+
+    (it "hides invalid input and reports other errors"
+      (dolist (case '(("fts" "a AND" "query-invalid" 1 nil nil)
+                      ("substring" "ab c" nil nil nil nil)
+                      ("words" "test" "config" 1 t nil)
+                      ("words" "test" "io" 1 t nil)
+                      ("words" "test" "usage" 2 t nil)
+                      ("words" "test" :missing nil t nil)))
+        (pcase-let ((`(,style ,input ,kind ,status ,reported ,_) case))
+          (let ((org-files-db-search-input-style (intern style))
+                (org-files-db-search-min-input 3)
+                (table (org-files-db-search--live-table nil (cons nil nil))))
+            (spy-on 'message)
+            (spy-on 'org-files-db-process--run-process :and-call-fake
+                    (cond ((null kind) #'org-files-db-test--search-process)
+                          ((eq kind :missing)
+                           (lambda (&rest _)
+                             (user-error "Cannot find orgfdb executable: x")))
+                          (t (org-files-db-test--live-error kind status))))
+            (expect (all-completions input table) :to-equal nil)
+            (if reported
+                (progn
+                  (expect 'message :to-have-been-called)
+                  (all-completions input table)
+                  (expect (spy-calls-count 'org-files-db-process--run-process)
+                          :to-equal 2))
+              (expect 'message :not :to-have-been-called))
+            (when (and kind (not (eq kind :missing)) (not reported))
+              (all-completions input table)
+              (expect (spy-calls-count 'org-files-db-process--run-process)
+                      :to-equal 1))
+            (when (null kind)
+              (expect 'org-files-db-process--run-process
+                      :not :to-have-been-called))))))
+
+    (it "includes the orgfdb message when it reports an error"
+      (let ((org-files-db-search-min-input 3)
+            (table (org-files-db-search--live-table nil state)))
+        (spy-on 'message)
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                (org-files-db-test--live-error "config" 1))
+        (all-completions "test" table)
+        (expect (apply #'format (spy-calls-args-for 'message 0))
+                :to-match "boom")))
+
+    (it "resolves candidates with identical text to their own occurrence"
+      (let* ((org-files-db-search-live t)
+             (make (lambda (byte)
+                     (org-files-db-search--make-occurrence
+                      :heading-id 1 :title "T" :file "/n/a.org" :field 'body
+                      :line 3 :byte-start byte :snippet "same" :ranges nil))))
+        (spy-on 'org-files-db-search--input-occurrences :and-return-value
+                (list (funcall make 10) (funcall make 20)))
+        (spy-on 'completing-read :and-call-fake
+                (lambda (_prompt table &rest _)
+                  (let ((all (all-completions "test" table)))
+                    (substring-no-properties (cadr all)))))
+        (let ((occurrence (org-files-db-search)))
+          (expect (org-files-db-search-occurrence-byte-start occurrence)
+                  :to-equal 20))))
+
+    (it "answers candidate text without a new search"
+      (let ((org-files-db-search-min-input 3)
+            (table (org-files-db-search--live-table nil state)))
+        (spy-on 'org-files-db-process--run-process :and-call-fake
+                #'org-files-db-test--search-process)
+        (let ((strings (all-completions "test" table)))
+          (expect (spy-calls-count 'org-files-db-process--run-process)
+                  :to-equal 1)
+          (dolist (candidate strings)
+            (expect (test-completion candidate table) :to-equal t)
+            (expect (all-completions candidate table) :to-equal strings))
+          (expect (test-completion "foo" table) :to-equal nil)
+          (expect (spy-calls-count 'org-files-db-process--run-process)
+                  :to-equal 1))))))
 
 (describe "ad-hoc sources with a real orgfdb (integration)"
   (it "queries a temporary Org file without an index"
