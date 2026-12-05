@@ -2,6 +2,7 @@
 
 * Unreleased
 
+- =FIXED= The README said that showing the same query again reuses its buffer. All queries share ~*org-files-db: query*~ and a new query replaces its rows. Each view has its own buffer (#117).
 - =FIXED= The README said that ~org-files-db-actions-insert-heading-link~ always saves the file after it adds a new ~ID~ or ~CUSTOM_ID~. It saves the file only when its buffer had no unsaved changes before (#112).
 - =CHANGED= The Embark integration is now opt-in. Enable the global minor mode ~org-files-db-embark-mode~, for example with ~(with-eval-after-load 'embark (org-files-db-embark-mode 1))~, to get the result actions, the Embark export and ~M~ in ~embark-file-map~. Loading Embark alone no longer registers them (#113).
 - =REMOVED= The Ivy-specific live search of ~org-files-db-search~. With ~ivy-mode~ the expression is now read first, like with other completion UIs (#110).

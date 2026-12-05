@@ -63,7 +63,7 @@ Find anything in your Org files from Emacs. This package is the Emacs client for
 :CUSTOM_ID: commands
 :END:
 
-Each name links to its entry in the [[#command-reference][reference]]. With a prefix argument (~C-u~), the query, search and outline commands ask for the configuration. The ad-hoc commands use the prefix argument to also search subdirectories.
+Each name links to its entry in the [[#command-reference][reference]]. With a prefix argument (~C-u~), ~org-files-db-query~, ~org-files-db-show-query~, ~org-files-db-outline-query~ and the search commands ask for the configuration. The ad-hoc commands use the prefix argument to also search subdirectories. A view sets its configuration with ~:config~.
 
 | Area             | Command                                           | What it does                                            |
 |------------------+---------------------------------------------------+---------------------------------------------------------|
@@ -130,40 +130,40 @@ An action is a function that Emacs runs with the selected result. Each name link
 :CUSTOM_ID: customization
 :END:
 
-All options are in the customization group ~org-files-db~ (~M-x customize-group RET org-files-db~). Each docstring lists the values and gives an example.
+All options are in the customization group ~org-files-db~ (~M-x customize-group RET org-files-db~). The docstring of each option lists its values and gives an example. The links go to the section that explains the option.
 
-| Option                                   | Default                            | What it sets                                                          |
-|------------------------------------------+------------------------------------+-----------------------------------------------------------------------|
-| ~org-files-db-executable~                | ~"orgfdb"~                         | The command name or path of ~orgfdb~                                  |
-| ~org-files-db-configs~                   | ~nil~                              | The named ~orgfdb~ configuration files, see [[#configuration][Configuration]]             |
-| ~org-files-db-default-config~            | ~nil~                              | The configuration that Emacs uses when you select none                |
-| ~org-files-db-show-hidden~               | ~nil~                              | Include hidden entries in ~fs-files~ and ~fs-dirs~                    |
-|------------------------------------------+------------------------------------+-----------------------------------------------------------------------|
-| ~org-files-db-heading-columns~           | outline path and more              | The default columns for ~headings~, see [[#columns][Columns]]                       |
-| ~org-files-db-file-columns~              | title and path                     | The default columns for ~files~                                       |
-| ~org-files-db-link-columns~              | type, target, source               | The default columns for ~links~                                       |
-| ~org-files-db-fs-files-columns~          | name and directory                 | The default columns for ~fs-files~                                    |
-| ~org-files-db-fs-dirs-columns~           | name and directory                 | The default columns for ~fs-dirs~                                     |
-| ~org-files-db-heading-sort~              | ~nil~                              | The default sort order for ~headings~, see [[#sorting][Sorting]]                    |
-| ~org-files-db-file-sort~                 | ~nil~                              | The default sort order for ~files~                                    |
-| ~org-files-db-link-sort~                 | ~nil~                              | The default sort order for ~links~                                    |
-|------------------------------------------+------------------------------------+-----------------------------------------------------------------------|
-| ~org-files-db-heading-action~            | ~org-files-db-actions-open-result~ | The action for ~headings~, see [[#actions][Actions]]                                |
-| ~org-files-db-file-action~               | ~org-files-db-actions-open-result~ | The action for ~files~                                                |
-| ~org-files-db-link-action~               | ~org-files-db-actions-open-result~ | The action for ~links~                                                |
-| ~org-files-db-create-heading-id~         | ~nil~                              | Which identifier a heading link creates: ~nil~, ~id~ or ~custom-id~   |
-|------------------------------------------+------------------------------------+-----------------------------------------------------------------------|
-| ~org-files-db-views~                     | ~nil~                              | The named views, see [[#predefined-views][Predefined views]]                                 |
-| ~org-files-db-watch-startup-timeout~     | ~60~                               | The seconds that Emacs waits for a watcher. ~nil~ waits without limit |
-|------------------------------------------+------------------------------------+-----------------------------------------------------------------------|
-| ~org-files-db-search-input-style~        | ~words~                            | How the search reads the input: ~words~, ~substring~ or ~fts~         |
-| ~org-files-db-search-min-input~          | ~3~                                | The minimum length of the search input                                |
-|------------------------------------------+------------------------------------+-----------------------------------------------------------------------|
-| ~org-files-db-outline-export-ancestors~  | ~t~                                | Keep the ancestors of matched headings in the outline                 |
-| ~org-files-db-outline-export-children~   | ~nil~                              | Add child headings: ~nil~, ~children~ or ~subtree~                    |
-| ~org-files-db-outline-export-planning~   | ~t~                                | Copy the planning line                                                |
-| ~org-files-db-outline-export-properties~ | ~nil~                              | Copy the property drawer of matched headings                          |
-| ~org-files-db-outline-export-body~       | ~nil~                              | Copy the body text of matched headings                                |
+| Option                                   | Default                            | What it sets                                                                 |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-executable~                | ~"orgfdb"~                         | The command name or path of ~orgfdb~, see [[#installation][Installation]]                       |
+| ~org-files-db-configs~                   | ~nil~                              | The named ~orgfdb~ configuration files, see [[#configuration][Configuration]]                    |
+| ~org-files-db-default-config~            | ~nil~                              | The configuration that Emacs uses when you select none                       |
+| ~org-files-db-show-hidden~               | ~nil~                              | Include hidden entries in ~fs-files~ and ~fs-dirs~, see [[#queries][Queries]]              |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-heading-columns~           | TODO, priority, outline path, file | The default columns for ~headings~, see [[#columns][Columns]]                              |
+| ~org-files-db-file-columns~              | title and path                     | The default columns for ~files~                                              |
+| ~org-files-db-link-columns~              | type, target, source path, file    | The default columns for ~links~                                              |
+| ~org-files-db-fs-files-columns~          | name and directory                 | The default columns for ~fs-files~                                           |
+| ~org-files-db-fs-dirs-columns~           | name and directory                 | The default columns for ~fs-dirs~                                            |
+| ~org-files-db-heading-sort~              | ~nil~                              | The default sort order for ~headings~, see [[#sorting][Sorting]]                           |
+| ~org-files-db-file-sort~                 | ~nil~                              | The default sort order for ~files~                                           |
+| ~org-files-db-link-sort~                 | ~nil~                              | The default sort order for ~links~                                           |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-heading-action~            | ~org-files-db-actions-open-result~ | The action for ~headings~, see [[#actions][Actions]]                                       |
+| ~org-files-db-file-action~               | ~org-files-db-actions-open-result~ | The action for ~files~                                                       |
+| ~org-files-db-link-action~               | ~org-files-db-actions-open-result~ | The action for ~links~                                                       |
+| ~org-files-db-create-heading-id~         | ~nil~                              | Which identifier a heading link creates, see [[#org-files-db-actions-insert-heading-link][insert-heading-link]]             |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-views~                     | ~nil~                              | The named views, see [[#predefined-views][Predefined views]]                                        |
+| ~org-files-db-watch-startup-timeout~     | ~60~                               | The seconds that Emacs waits for a watcher (~nil~: no limit), see [[#watch-mode][Watch mode]] |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-search-input-style~        | ~words~                            | How the search reads the input, see [[#full-text-search][Full text search]]                         |
+| ~org-files-db-search-min-input~          | ~3~                                | The minimum length of the search input                                       |
+|------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
+| ~org-files-db-outline-export-ancestors~  | ~t~                                | Keep the ancestors of matched headings, see [[#outline-export][Outline export]]                   |
+| ~org-files-db-outline-export-children~   | ~nil~                              | Add child headings: ~nil~, ~children~ or ~subtree~                           |
+| ~org-files-db-outline-export-planning~   | ~t~                                | Copy the planning line                                                       |
+| ~org-files-db-outline-export-properties~ | ~nil~                              | Copy the property drawer of matched headings                                 |
+| ~org-files-db-outline-export-body~       | ~nil~                              | Copy the body text of matched headings                                       |
 
 The cells use the faces of the group, for example ~org-files-db-todo~, ~org-files-db-tag~ or ~org-files-db-file-name~. They inherit from the related Org faces. ~org-files-db-search-match~ marks a search match and ~org-files-db-outline-match~ marks a matched heading in the outline.
 
@@ -217,7 +217,7 @@ Searching, sorting and actions always use the complete value. ~:depth~ and ~:str
 :CUSTOM_ID: sorting
 :END:
 
-~:sort~ is a list of columns, each with ~:direction asc~ or ~:direction desc~. A sort column does not have to be a shown column. Without ~:sort~, Emacs uses the default sort order of the target. All defaults are ~nil~, which keeps the order of ~orgfdb~. An explicit ~:sort nil~ also keeps that order.
+~:sort~ is a list of columns, each with ~:direction asc~ or ~:direction desc~. A sort column does not have to be a shown column. Filesystem queries can sort by ~file-name~, ~file-path~ and ~file-dir~. Without ~:sort~, Emacs uses the default sort order of the target. All defaults are ~nil~, which keeps the order of ~orgfdb~. An explicit ~:sort nil~ also keeps that order.
 
 #+begin_src emacs-lisp
 (org-files-db-query '(headings (not (done)))
@@ -325,7 +325,7 @@ Each word matches the start of a word, in any order: ~rez foc~ finds a heading "
 ~org-files-db-search-input-style~ changes how words match:
 
 - ~words~ (default): each word matches the start of a word.
-- ~substring~: each word of 3 or more characters also matches inside words, so ~zept~ finds "Rezept". Set ~substring_search = true~ in the ~[search]~ section of the ~orgfdb~ configuration and run ~orgfdb rebuild~ first. The extra index is about three times the size of the text.
+- ~substring~: each word also matches inside words, so ~zept~ finds "Rezept". The search ignores words with fewer than 3 characters. Set ~substring_search = true~ in the ~[search]~ section of the ~orgfdb~ configuration and run ~orgfdb rebuild~ first. The extra index is about three times the size of the text.
 - ~fts~: you type a raw SQLite FTS5 expression, for example ~pref*~, ~"two words"~, ~AND~, ~OR~ or ~NOT~.
 
 The search needs ~fts5_enabled = true~ in the ~orgfdb~ configuration, and ~index_body_text = true~ for body text. Run ~orgfdb rebuild~ after you change them. It also needs an ~orgfdb~ with ~search --occurrences~.
@@ -342,7 +342,7 @@ A result buffer shows all rows in a read-only buffer instead of the minibuffer. 
 - ~g~ runs the query again.
 - ~n~ and ~p~ go to the next and the previous line.
 
-If the query finds nothing, the buffer shows "No results". Emacs uses the same buffer when you show the same query or view again, and does not update it automatically.
+If the query finds nothing, the buffer shows "No results". All queries share the buffer ~*org-files-db: query*~, and a new query replaces its rows. Each view has its own buffer ~*org-files-db: NAME*~. Emacs does not update a buffer automatically.
 
 Some actions get more data from ~orgfdb~ when you run them, for example the link and rename actions. If ~orgfdb~ indexed the files again after Emacs made the list, the action stops with "Index changed, run the query again" and changes nothing. Then run the query again.
 
@@ -384,7 +384,7 @@ You do not need Embark. To use it, turn on [[#org-files-db-embark-mode][org-file
   (org-files-db-embark-mode 1))
 #+end_src
 
-Then ~embark-act~ on a result offers the actions in [[#actions][Actions]], with their keys. ~embark-export~ lists the rows that match the current filter in an ~*org-files-db export*~ buffer. There, ~RET~ runs the default action, ~embark-act~ offers the actions and ~o~ exports an outline. ~M~ in ~embark-file-map~ renames or moves the directory at point.
+Results use the completion category ~org-files-db-result~. ~embark-act~ on a result offers the actions in [[#actions][Actions]], with their keys. ~embark-export~ lists the rows that match the current filter in an ~*org-files-db export*~ buffer. There, ~RET~ runs the default action, ~embark-act~ offers the actions and ~o~ exports an outline. ~M~ in ~embark-file-map~ renames or moves the directory at point.
 
 * Reference
 :PROPERTIES:
@@ -877,7 +877,7 @@ Other package managers that install from Git also work. Point them to the reposi
 (setq org-files-db-default-config "main")
 #+end_src
 
-To use another configuration for one call, give a prefix argument (~C-u~) to a query, search or outline command (except the ad-hoc commands), to ~org-files-db-rename-directory~ or to ~org-files-db-check-setup~. From Lisp, give ~:config "work"~. In a view, set ~:config "work"~. Emacs shows an error for a configuration file that does not exist, for two entries with the same name, and for a default that is not in the list.
+To use another configuration for one call, give a prefix argument (~C-u~) to ~org-files-db-query~, ~org-files-db-show-query~, ~org-files-db-outline-query~, ~org-files-db-search~, ~org-files-db-search-title~, ~org-files-db-search-body~, ~org-files-db-rename-directory~ or ~org-files-db-check-setup~. From Lisp, give ~:config "work"~. In a view, set ~:config "work"~. Emacs shows an error for a configuration file that does not exist, for two entries with the same name, and for a default that is not in the list.
 
 * Development
 :PROPERTIES:
