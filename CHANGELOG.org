@@ -2,6 +2,7 @@
 
 * Unreleased
 
+- =FIXED= The README said that ~org-files-db-actions-insert-heading-link~ always saves the file after it adds a new ~ID~ or ~CUSTOM_ID~. It saves the file only when its buffer had no unsaved changes before (#112).
 - =CHANGED= The Embark integration is now opt-in. Enable the global minor mode ~org-files-db-embark-mode~, for example with ~(with-eval-after-load 'embark (org-files-db-embark-mode 1))~, to get the result actions, the Embark export and ~M~ in ~embark-file-map~. Loading Embark alone no longer registers them (#113).
 - =REMOVED= The Ivy-specific live search of ~org-files-db-search~. With ~ivy-mode~ the expression is now read first, like with other completion UIs (#110).
 - =ADDED= Ad-hoc queries and search on files and directories without the index (hubisan/org-files-db#144). ~org-files-db-query~, ~org-files-db-query-results~ and ~org-files-db-show-query~ accept ~:sources~ and ~:recursive~. The commands ~org-files-db-query-ad-hoc~, ~org-files-db-show-query-ad-hoc~ and ~org-files-db-search-ad-hoc~ use the marked files in Dired, the file of the buffer or a prompt, and a prefix argument searches directories recursively. Result buffers refresh by running the query again. Link insertion, outline export and file or directory rename need the index and stop with a message for ad-hoc results. It needs an ~orgfdb~ version that supports ~--source~ for ~query~ and ~search~.
