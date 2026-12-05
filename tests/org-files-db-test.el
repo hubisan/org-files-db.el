@@ -4067,6 +4067,18 @@ Skip the spec when Embark is not available. Disable the mode afterwards."
               'org-files-db-embark-rename-directory)
       (expect (keymap-parent org-files-db-embark-result-map) :to-be nil))
 
+    (it "stays off with a user error when Embark is not installed"
+      (let ((require-function (symbol-function 'require)))
+        (cl-letf (((symbol-function 'require)
+                   (lambda (feature &rest args)
+                     (unless (eq feature 'embark)
+                       (apply require-function feature args)))))
+          (unwind-protect
+              (progn
+                (expect (org-files-db-embark-mode 1) :to-throw 'user-error)
+                (expect org-files-db-embark-mode :to-be nil))
+            (org-files-db-embark-mode -1)))))
+
     (it "keeps a binding of M in the Embark file map that is not its own"
       (unless (require 'embark nil t)
         (buttercup-skip "Embark is not available"))

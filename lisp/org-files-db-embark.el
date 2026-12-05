@@ -157,7 +157,6 @@ Insert one line per candidate in the given order in a new buffer in
 
 (defun org-files-db-embark--enable ()
   "Register the org-files-db keymaps, exporter and target finder in Embark."
-  (require 'embark)
   ;; Keep the general actions such as `embark-export' on E.
   (set-keymap-parent org-files-db-embark-result-map embark-general-map)
   (unless (lookup-key embark-file-map "M")
@@ -189,13 +188,19 @@ Enabling the mode loads Embark. It binds the actions of
 category, lets `embark-export' list the filtered results in an
 `org-files-db-export-mode' buffer and binds M in `embark-file-map' to
 `org-files-db-embark-rename-directory' unless M already has a binding.
-Disabling the mode removes these again."
+Disabling the mode removes these again. Without Embark, the mode
+stays off and signals a user error."
   :global t
   :group 'org-files-db
   :lighter nil
-  (if org-files-db-embark-mode
-      (org-files-db-embark--enable)
-    (org-files-db-embark--disable)))
+  (cond
+   ((not org-files-db-embark-mode)
+    (org-files-db-embark--disable))
+   ((require 'embark nil t)
+    (org-files-db-embark--enable))
+   (t
+    (setq org-files-db-embark-mode nil)
+    (user-error "Embark is not installed"))))
 
 (provide 'org-files-db-embark)
 
