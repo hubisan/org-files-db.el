@@ -190,12 +190,14 @@ RET runs the action, o exports an outline and g runs the query again."
          (arguments (copy-sequence keys)))
     (cl-remf arguments :action)
     (setq arguments (plist-put arguments :show-hidden show-hidden))
-    ;; Expand once so that a refresh does not depend on `default-directory'.
-    (when (plist-get arguments :sources)
+    ;; Validate and expand once so that a refresh does not depend on
+    ;; `default-directory'.
+    (when (or (plist-get arguments :sources) (plist-get arguments :recursive))
       (setq arguments
             (plist-put arguments :sources
-                       (mapcar #'expand-file-name
-                               (plist-get arguments :sources)))))
+                       (org-files-db-query--check-sources
+                        (plist-get arguments :sources)
+                        (plist-get arguments :recursive)))))
     (org-files-db-results--show
      "*org-files-db: query*"
      (lambda () (apply #'org-files-db-query-results query arguments))

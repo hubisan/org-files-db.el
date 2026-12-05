@@ -1511,6 +1511,8 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
                             (:sources (("/n/a.org")))
                             (:sources ("") :recursive t)))
               (expect (apply #'org-files-db-query-results '(headings) keys)
+                      :to-throw 'user-error)
+              (expect (apply #'org-files-db-show-query '(headings) keys)
                       :to-throw 'user-error))
             (expect 'org-files-db-process--run-process
                     :not :to-have-been-called)
