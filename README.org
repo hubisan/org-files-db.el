@@ -44,8 +44,8 @@ Examples:
 - [[#commands][Commands]]
 - [[#actions][Actions]]
 - [[#customization][Customization]]
-- [[#usage][Usage]]: [[#queries][Queries]], [[#ad-hoc-queries][Ad-hoc queries]], [[#predefined-views][Predefined views]], [[#full-text-search][Full text search]], [[#result-buffer][Result buffer]], [[#outline-export][Outline export]], [[#renaming-or-moving-a-directory][Renaming or moving a directory]], [[#embark-integration][Embark integration]]
-- [[#reference][Reference]]: [[#command-reference][Command reference]], [[#action-reference][Action reference]]
+- [[#usage][Usage]]
+- [[#reference][Reference]]
 - [[#installation][Installation]]
 - [[#development][Development]]
 
@@ -54,13 +54,19 @@ Examples:
 :CUSTOM_ID: quick-start
 :END:
 
-1. Install [[https://github.com/hubisan/org-files-db][orgfdb]] and this package, see [[#installation][Installation]].
-2. Tell Emacs which ~orgfdb~ configuration file to use:
+1. Install [[https://github.com/hubisan/org-files-db][orgfdb]], create its configuration file and build the index. The [[https://github.com/hubisan/org-files-db#quick-start][orgfdb quick start]] shows how.
+2. Install this package, see [[#installation][Installation]].
+3. Tell Emacs which ~orgfdb~ configuration file to use:
    #+begin_src emacs-lisp
    (setq org-files-db-configs '(("main" . "~/org/org-files-db.toml")))
    (setq org-files-db-default-config "main")
    #+end_src
-3. Run ~M-x org-files-db-check-setup~. Then run ~M-x org-files-db-query~, type ~(headings (not (done)))~ and press ~RET~. Select a heading and press ~RET~ to open it.
+4. Run ~M-x org-files-db-check-setup~. Then run ~M-x org-files-db-query~, type ~(headings (not (done)))~ and press ~RET~. Select a heading and press ~RET~ to open it.
+5. To keep the index current while you edit your files, turn on [[#watch-mode][watch mode]]. If you define views with ~:cache t~, also turn on [[#cache][cache mode]]. Put this in your init file:
+   #+begin_src emacs-lisp
+   (org-files-db-watch-mode 1)
+   (org-files-db-cache-mode 1)
+   #+end_src
 
 * Commands
 :PROPERTIES:
@@ -75,17 +81,15 @@ Each name links to its entry in the [[#command-reference][reference]]. With a pr
 |------------------+---------------------------------------------------+---------------------------------------------------------|
 | Queries          | [[#org-files-db-query][org-files-db-query]]                                | Run a query, select one result, run its action          |
 |                  | [[#org-files-db-query-ad-hoc][org-files-db-query-ad-hoc]]                         | The same for files and directories outside the index    |
-|                  | [[#org-files-db-query-results][org-files-db-query-results]]                        | Lisp: return the results as data                        |
 |------------------+---------------------------------------------------+---------------------------------------------------------|
 | Result buffer    | [[#org-files-db-show-query][org-files-db-show-query]]                           | Show all results of a query in a buffer                 |
 |                  | [[#org-files-db-show-query-ad-hoc][org-files-db-show-query-ad-hoc]]                    | The same for files and directories outside the index    |
 |                  | [[#org-files-db-results-refresh][org-files-db-results-refresh]]                      | Run the query of the buffer again (~g~)                 |
 |------------------+---------------------------------------------------+---------------------------------------------------------|
-| Search           | [[#org-files-db-search][org-files-db-search]]                               | Search titles and body text, open the matched line      |
+| Full text search | [[#org-files-db-search][org-files-db-search]]                               | Search titles and body text, open the matched line      |
 |                  | [[#org-files-db-search-title][org-files-db-search-title]]                         | Search only titles                                      |
 |                  | [[#org-files-db-search-body][org-files-db-search-body]]                          | Search only body text                                   |
 |                  | [[#org-files-db-search-ad-hoc][org-files-db-search-ad-hoc]]                        | Search files and directories outside the index          |
-|                  | [[#org-files-db-search-occurrences][org-files-db-search-occurrences]]                   | Lisp: return the matches as data                        |
 |------------------+---------------------------------------------------+---------------------------------------------------------|
 | Views            | [[#org-files-db-view][org-files-db-view]]                                 | Run a view, select one result                           |
 |                  | [[#org-files-db-show-view][org-files-db-show-view]]                            | Show all results of a view in a buffer                  |
@@ -94,7 +98,6 @@ Each name links to its entry in the [[#command-reference][reference]]. With a pr
 | Outline export   | [[#org-files-db-outline-query][org-files-db-outline-query]]                        | Show the headings of a query as an outline              |
 |                  | [[#org-files-db-embark-export-outline][org-files-db-embark-export-outline]]                | Make an outline from the rows of a buffer (~o~)         |
 |                  | [[#org-files-db-outline-export-save][org-files-db-outline-export-save]]                  | Save the outline to a file (~C-x C-s~)                  |
-|                  | [[#org-files-db-outline-export][org-files-db-outline-export]]                       | Lisp: make an outline from result records               |
 |------------------+---------------------------------------------------+---------------------------------------------------------|
 | Directories      | [[#org-files-db-rename-directory][org-files-db-rename-directory]]                     | Rename or move a directory and update the links into it |
 |                  | [[#org-files-db-undo-rename-directory][org-files-db-undo-rename-directory]]                | Undo the last rename or move                            |
@@ -107,9 +110,16 @@ Each name links to its entry in the [[#command-reference][reference]]. With a pr
 |                  | [[#org-files-db-watch-mode][org-files-db-watch-start]], [[#org-files-db-watch-mode][org-files-db-watch-stop]] | Turn watch mode on or off                               |
 |------------------+---------------------------------------------------+---------------------------------------------------------|
 | Embark           | [[#org-files-db-embark-mode][org-files-db-embark-mode]]                          | Add the Embark actions and the Embark export            |
-|------------------+---------------------------------------------------+---------------------------------------------------------|
-| Custom actions   | [[#org-files-db-current-config][org-files-db-current-config]]                       | Lisp: the configuration of the current action           |
-|                  | [[#org-files-db-current-presentation][org-files-db-current-presentation]]                 | Lisp: the results of the current action                 |
+
+Functions for your own Lisp code:
+
+| Function                          | What it does                            |
+|-----------------------------------+-----------------------------------------|
+| [[#org-files-db-query-results][org-files-db-query-results]]        | Return the results as data              |
+| [[#org-files-db-search-occurrences][org-files-db-search-occurrences]]   | Return the matches as data              |
+| [[#org-files-db-outline-export][org-files-db-outline-export]]       | Make an outline from result records     |
+| [[#org-files-db-current-config][org-files-db-current-config]]       | The configuration of the current action |
+| [[#org-files-db-current-presentation][org-files-db-current-presentation]] | The results of the current action       |
 
 * Actions
 :PROPERTIES:
