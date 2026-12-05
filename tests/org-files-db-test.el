@@ -5124,11 +5124,10 @@ SCHEDULED: <2026-10-02 Fri>
               (lambda (_prompt table &rest _)
                 (car (all-completions "" table))))
       (spy-on 'org-files-db-actions--goto)
-      (let ((ivy-mode nil))
-        (org-files-db-search nil '("/n/a.org") t)
-        (org-files-db-search-title nil '("/n/dir") nil)
-        (org-files-db-search-body nil '("/n/b.org" "/n/c.org") t)
-        (org-files-db-search))
+      (org-files-db-search nil '("/n/a.org") t)
+      (org-files-db-search-title nil '("/n/dir") nil)
+      (org-files-db-search-body nil '("/n/b.org" "/n/c.org") t)
+      (org-files-db-search)
       (expect (nreverse seen) :to-equal
               '((nil ("/n/a.org") t)
                 (title ("/n/dir") nil)
@@ -5161,8 +5160,7 @@ SCHEDULED: <2026-10-02 Fri>
                    (nth 0 (all-completions "" table))))
                 ((symbol-function 'org-files-db-actions--goto)
                  (lambda (&rest args) (setq goto args))))
-        (let ((ivy-mode nil)
-              (current-prefix-arg '(4)))
+        (let ((current-prefix-arg '(4)))
           (with-temp-buffer
             (setq buffer-file-name file)
             (call-interactively #'org-files-db-search-ad-hoc)
@@ -5243,19 +5241,12 @@ SCHEDULED: <2026-10-02 Fri>
                         (list occurrence (copy-sequence occurrence)))))
       (expect (car (nth 1 candidates)) :to-match "\\[2\\]\\'")))
 
-  (it "searches only from the minimum input and hides invalid input"
-    (let ((org-files-db-search-min-input 3))
-      (cl-letf (((symbol-function 'org-files-db-process--run-process)
-                 #'org-files-db-test--search-process))
-        (expect (org-files-db-search--live-candidates "te " nil) :to-equal nil)
-        (expect calls :to-equal nil)
-        (expect (length (org-files-db-search--live-candidates "test" nil))
-                :to-equal 2))
-      (cl-letf (((symbol-function 'org-files-db-process--run-process)
-                 (lambda (&rest _args)
-                   (list :status 1 :stdout ""
-                         :stderr "{\"error\":{\"kind\":\"query-invalid\",\"message\":\"bad\"}}"))))
-        (expect (org-files-db-search--live-candidates "\"tes" nil) :to-equal nil))))
+  (it "turns the input into the occurrences of its search"
+    (cl-letf (((symbol-function 'org-files-db-process--run-process)
+               #'org-files-db-test--search-process))
+      (expect (length (org-files-db-search--candidates
+                       (org-files-db-search--input-occurrences "test" nil)))
+              :to-equal 2)))
 
   (it "opens the selected occurrence at the match"
     (let (goto)
@@ -5267,8 +5258,7 @@ SCHEDULED: <2026-10-02 Fri>
                    (nth 0 (all-completions "" table))))
                 ((symbol-function 'org-files-db-actions--goto)
                  (lambda (&rest args) (setq goto args))))
-        (let ((ivy-mode nil))
-          (org-files-db-search))
+        (org-files-db-search)
         (expect goto :to-equal '("/n/a.org" 8 70)))))
 
   (it "turns input words into quoted prefix terms in any order"
@@ -5290,23 +5280,24 @@ SCHEDULED: <2026-10-02 Fri>
           (org-files-db-search-input-style 'substring))
       (cl-letf (((symbol-function 'org-files-db-process--run-process)
                  #'org-files-db-test--search-process))
-        (org-files-db-search--live-candidates "zept" nil)
+        (org-files-db-search--input-occurrences "zept" nil)
         (expect (car calls) :to-equal
                 '("--error-format" "json" "search" "--format" "json"
                   "--occurrences" "--substring" "\"zept\""))
         (setq calls nil)
-        (expect (org-files-db-search--live-candidates "ab c" nil) :to-equal nil)
+        (expect (org-files-db-search--input-occurrences "ab c" nil)
+                :to-throw 'user-error)
         (expect calls :to-equal nil))))
 
-  (it "sends word prefixes while typing"
+  (it "sends word prefixes"
     (let ((org-files-db-search-min-input 2)
           (org-files-db-search-input-style 'words))
       (cl-letf (((symbol-function 'org-files-db-process--run-process)
                  #'org-files-db-test--search-process))
-        (org-files-db-search--live-candidates "tr" nil)
+        (org-files-db-search--input-occurrences "tr" nil)
         (expect (car (last (car calls))) :to-equal "\"tr\"*"))))
 
-  (it "rejects a too short expression without ivy"
+  (it "rejects a too short expression"
     (let ((org-files-db-search-min-input 3))
       (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "ab")))
         (expect (org-files-db-search--read-expression) :to-throw 'user-error)))))
