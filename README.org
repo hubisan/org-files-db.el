@@ -4,21 +4,21 @@
 [[https://www.gnu.org/licenses/gpl-3.0][https://img.shields.io/badge/License-GPL%20v3-blue.svg]]
 [[https://github.com/hubisan/org-files-db.el/actions/workflows/ci.yml][https://github.com/hubisan/org-files-db.el/actions/workflows/ci.yml/badge.svg]]
 
-Find anything in your Org files from Emacs. This package is the Emacs client for [[https://github.com/hubisan/org-files-db][org-files-db]]. The ~orgfdb~ command line tool keeps your Org files in a SQLite database (the index). You type a query, select a result with your normal completion, and act on it.
+This package is the Emacs client for [[https://github.com/hubisan/org-files-db][org-files-db]], a command line tool written in Rust. Its executable is ~orgfdb~. org-files-db keeps your Org files in sync with a SQLite database (the index), and you query the index directly from Emacs. While a watcher runs, each change to a file updates the index automatically.
 
-* Features
+* Main features
 :PROPERTIES:
-:CUSTOM_ID: features
+:CUSTOM_ID: main-features
 :END:
 
-- Query headings, files, links, and the files and directories on disk, with a small Lisp query language.
-- Search the text of headings and jump to the matched line.
-- Save queries as named views, with their own columns, sort order and action.
-- Show all results in a buffer, or export matched headings as an Org outline of links.
+- Query Org headings, links and files, and the files and directories on disk. The query language is inspired by [[https://github.com/alphapapa/org-ql][org-ql]].
+- Full text search: type a few words and jump to the matched line.
 - Act on a result: open it, insert a link to it, follow its link, or rename its file and update the links to it.
-- Rename or move a directory and update all ~file:~ links into it.
+- Watch mode keeps the index current, and cache mode prepares large views in advance.
+- Save queries as named views with their own columns, sort order and action.
 - Query files outside the index (ad-hoc), for example the marked files in Dired.
-- Optional: Embark actions on results.
+
+Examples:
 
 #+begin_src emacs-lisp
 ;; Open tasks that are due in the next 7 days or overdue
@@ -50,7 +50,7 @@ Find anything in your Org files from Emacs. This package is the Emacs client for
 :CUSTOM_ID: quick-start
 :END:
 
-1. Install ~orgfdb~ and this package, see [[#installation][Installation]].
+1. Install [[https://github.com/hubisan/org-files-db][orgfdb]] and this package, see [[#installation][Installation]].
 2. Tell Emacs which ~orgfdb~ configuration file to use:
    #+begin_src emacs-lisp
    (setq org-files-db-configs '(("main" . "~/org/org-files-db.toml")))
