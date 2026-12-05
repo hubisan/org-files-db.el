@@ -11,6 +11,4 @@ names as the canonical roles:
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
-Use exactly one category label and one state label on a triaged issue. If the repo adopts
-different state names, update the mapping here; skills should use this file instead of
-creating parallel labels.
+Use exactly one category label and one state label on a triaged issue.

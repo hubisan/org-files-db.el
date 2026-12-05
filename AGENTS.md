@@ -8,8 +8,8 @@ Emacs Lisp client for the `orgfdb` CLI of
 - Work is tracked as GitHub issues in `hubisan/org-files-db.el`; the active issue defines
   scope and acceptance criteria. Prefer the most downstream artifact:
   `ticket > spec > conversation`. See `docs/agents/issue-tracker.md`.
-- For implementation, review, model routing and completion, follow
-  `docs/agents/WORKFLOW.md`.
+- Workflow, roles, model profiles ("Model Economy" / "Model Business"), correction budget
+  and completion: `docs/agents/WORKFLOW.md`.
 - Read `.project/tasks/project-context.org` for project goals and decisions; read
   `.project/tasks/archive/` or `CHANGELOG.org` only when the ticket needs history.
 - Treat `README.org` as the public behavior reference. Later phases and backlog live in
@@ -25,8 +25,8 @@ Emacs Lisp client for the `orgfdb` CLI of
 - Never touch secrets, `.env`, production configs or credentials. Do not edit generated
   files (Eask state, package archives, `*.elc`, autoloads, `*-pkg.el`, test output).
 - Branches: `<type>/<slug>` with `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `ci`,
-  `chore`. Commits: Conventional Commits, English. Add `Refs: #<issue>`. Do not merge unless
-  asked.
+  `chore`, unless the session prescribes a branch. Commits: Conventional Commits, English.
+  Add `Refs: #<issue>`. Merge only when the user asks.
 - Ask only for unclear scope, risky or irreversible choices; otherwise state a small
   assumption and continue.
 
@@ -71,20 +71,12 @@ Emacs Lisp client for the `orgfdb` CLI of
 
 ## Agent skills
 
-Repo skills live in `.agents/skills/<name>/SKILL.md`. Use a matching skill for the
-situations listed in `docs/agents/WORKFLOW.md`; when the current surface cannot invoke a
-skill directly, read its `SKILL.md` and follow it.
+Skills live in `.agents/skills/` (linked from `.claude/skills/`); `docs/agents/WORKFLOW.md`
+says when to use which.
 
-### Issue tracker
+- Issue tracker: GitHub issues in `hubisan/org-files-db.el`, see
+  `docs/agents/issue-tracker.md`.
+- Triage labels: see `docs/agents/triage-labels.md`.
+- Domain docs: created lazily, see `docs/agents/domain.md`.
 
-Issues and specs are GitHub issues in `hubisan/org-files-db.el`. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Use the default mattpocock/skills vocabulary. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context repo; domain docs are created lazily. See `docs/agents/domain.md`.
-
-This block belongs in `AGENTS.md`; `CLAUDE.md` only imports it.
+`CLAUDE.md` only imports this file; edit `AGENTS.md`.
