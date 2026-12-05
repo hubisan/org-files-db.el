@@ -53,6 +53,30 @@
        :display-text "Selected result"
        :role 'title))))))
 
+(defun org-files-db-test--ad-hoc-presentation (&rest records)
+  "Return an ad-hoc presentation with one row for each of RECORDS."
+  (org-files-db-presentation--make-presentation
+   :version 3
+   :database-id "adhoc"
+   :generation 0
+   :sources '("/tmp/a.org")
+   :results (vconcat records)
+   :rows
+   (vconcat
+    (mapcar
+     (lambda (index)
+       (org-files-db-presentation--make-presentation-row
+        :result-index index
+        :row-context nil
+        :cells (vector)))
+     (number-sequence 0 (1- (length records)))))))
+
+(defun org-files-db-test--ad-hoc-error (thunk)
+  "Return the error data signaled by THUNK, or nil when it returns."
+  (condition-case err
+      (progn (funcall thunk) nil)
+    (error err)))
+
 (defun org-files-db-test--select-first-candidate (_prompt table &rest _args)
   "Return the first candidate from completion TABLE."
   (car (org-files-db-presentation--completion-candidates table)))
@@ -1053,7 +1077,30 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
         (org-files-db-query-results '(headings)))
       (expect (member "--hidden" (nth 2 calls)) :to-be-truthy)
       (expect (member "--hidden" (nth 1 calls)) :to-be nil)
-      (expect (member "--hidden" (car calls)) :to-be nil))))
+      (expect (member "--hidden" (car calls)) :to-be nil)))
+
+  (it "applies hidden visibility to ad-hoc filesystem queries only"
+    (let* ((main (org-files-db-test--config-file "main.toml"))
+           (org-files-db-configs `(("main" . ,main)))
+           (org-files-db-default-config "main")
+           (org-files-db-show-hidden t)
+           (dir (expand-file-name "ad-hoc" org-files-db-test--directory))
+           calls)
+      (cl-letf (((symbol-function 'org-files-db-process--call-json)
+                 (lambda (arguments &optional _input)
+                   (push (cddr (member "--presentation-spec-json" arguments))
+                         calls)
+                   (org-files-db-test--empty-wire))))
+        (org-files-db-query-results '(fs-files) :sources (list dir))
+        (org-files-db-query-results '(fs-dirs) :sources (list dir) :recursive t)
+        (org-files-db-query-results '(headings) :sources (list dir)))
+      (expect (nth 2 calls) :to-equal
+              `("--hidden" "--source" ,dir "--config" ,main "(fs-files)"))
+      (expect (nth 1 calls) :to-equal
+              `("--hidden" "--source" ,dir "--recursive" "--config" ,main
+                "(fs-dirs)"))
+      (expect (car calls) :to-equal
+              `("--source" ,dir "--config" ,main "(headings)")))))
 
 
 (describe "lightweight completion and semantic faces"
@@ -1403,6 +1450,218 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
 
 
 (describe "public structural query command"
+  (describe "with ad-hoc sources"
+    (let (dir main calls)
+      (before-each
+        (setq dir (make-temp-file "org-files-db-adhoc-" t)
+              org-files-db-test--directory dir
+              main (org-files-db-test--config-file "main.toml")
+              calls nil))
+
+      (after-each
+        (when (file-directory-p dir)
+          (delete-directory dir t)))
+
+      (cl-flet ((record-calls ()
+                  (spy-on 'org-files-db-process--call-json :and-call-fake
+                          (lambda (arguments &optional _input)
+                            (push arguments calls)
+                            (org-files-db-test--empty-wire)))))
+
+        (it "passes ad-hoc sources as --source arguments"
+          (let ((org-files-db-configs `(("main" . ,main)))
+                (org-files-db-default-config "main")
+                (query "(headings)"))
+            (record-calls)
+            (dolist (case `((() ("--config" ,main ,query))
+                            ((:sources nil) ("--config" ,main ,query))
+                            ((:sources ("/n/a.org"))
+                             ("--source" "/n/a.org" "--config" ,main ,query))
+                            ((:sources ("/n/a.org" "/n/dir") :recursive t)
+                             ("--source" "/n/a.org" "--source" "/n/dir"
+                              "--recursive" "--config" ,main ,query))
+                            ((:sources ("rel.org"))
+                             ("--source" ,(expand-file-name "rel.org" dir)
+                              "--config" ,main ,query))))
+              (pcase-let ((`(,keys ,expected) case)
+                          (default-directory (file-name-as-directory dir)))
+                (setq calls nil)
+                (apply #'org-files-db-query-results '(headings) keys)
+                (let ((arguments (car calls)))
+                  (expect (cddr (member "--presentation-spec-json" arguments))
+                          :to-equal expected)
+                  (expect (cl-subseq arguments 0 3)
+                          :to-equal '("query" "--format" "presentation-json"))
+                  (expect (seq-some (lambda (argument)
+                                      (string-prefix-p "--expect-" argument))
+                                    arguments)
+                          :to-be nil))))))
+
+        (it "rejects :recursive without :sources and invalid :sources before a process"
+          (let ((org-files-db-configs `(("main" . ,main)))
+                (org-files-db-default-config "main"))
+            (spy-on 'org-files-db-process--run-process :and-throw-error 'error)
+            (spy-on 'org-files-db-process--call-json :and-throw-error 'error)
+            (dolist (keys '((:recursive t)
+                            (:sources nil :recursive t)
+                            (:sources "/n/a.org")
+                            (:sources ("/n/a.org" ""))
+                            (:sources ("/n/a.org" nil))
+                            (:sources (42))
+                            (:sources (("/n/a.org")))
+                            (:sources ("") :recursive t)))
+              (expect (apply #'org-files-db-query-results '(headings) keys)
+                      :to-throw 'user-error))
+            (expect 'org-files-db-process--run-process
+                    :not :to-have-been-called)
+            (expect 'org-files-db-process--call-json
+                    :not :to-have-been-called)))
+
+        (it "records sources and recursion in the presentation"
+          (let ((org-files-db-configs `(("main" . ,main)))
+                (org-files-db-default-config "main"))
+            (record-calls)
+            (let ((ad-hoc (org-files-db-query-results
+                           '(headings) :sources '("/n/a.org" "/n/dir")
+                           :recursive t))
+                  (indexed (org-files-db-query-results '(headings))))
+              (expect (org-files-db-presentation-sources ad-hoc)
+                      :to-equal '("/n/a.org" "/n/dir"))
+              (expect (org-files-db-presentation-recursive ad-hoc) :to-be t)
+              (expect (org-files-db-presentation-ad-hoc-p ad-hoc) :to-be-truthy)
+              (expect (org-files-db-presentation-sources indexed) :to-be nil)
+              (expect (org-files-db-presentation-recursive indexed) :to-be nil)
+              (expect (org-files-db-presentation-ad-hoc-p indexed) :to-be nil)
+              (expect (org-files-db-presentation-ad-hoc-p nil) :to-be nil))))
+
+        (it "omits --config for sources without any configuration"
+          (let ((org-files-db-configs nil)
+                (org-files-db-default-config nil))
+            (record-calls)
+            (let ((presentation (org-files-db-query-results
+                                 '(headings) :sources '("/n/a.org"))))
+              (expect (member "--config" (car calls)) :to-be nil)
+              (expect (cddr (member "--presentation-spec-json" (car calls)))
+                      :to-equal '("--source" "/n/a.org" "(headings)"))
+              (expect (org-files-db-presentation-ad-hoc-p presentation)
+                      :to-be-truthy))
+            (expect (org-files-db-query-results '(headings))
+                    :to-throw 'user-error)))
+
+        (it "passes the selected or default configuration with sources"
+          (let* ((other (org-files-db-test--config-file "other.toml"))
+                 (org-files-db-configs `(("main" . ,main) ("other" . ,other)))
+                 (org-files-db-default-config "main"))
+            (record-calls)
+            (org-files-db-query-results '(headings) :sources '("/n/a.org"))
+            (org-files-db-query-results '(headings) :sources '("/n/a.org")
+                                        :config "other")
+            (expect (cadr (member "--config" (cadr calls))) :to-equal main)
+            (expect (cadr (member "--config" (car calls))) :to-equal other)))
+
+        (it "runs an ad-hoc query and selects a result"
+          (let ((org-files-db-configs `(("main" . ,main)))
+                (org-files-db-default-config "main")
+                (org-files-db-cache-mode nil)
+                selected)
+            (spy-on 'org-files-db-process--call-json :and-call-fake
+                    (lambda (arguments &optional _input)
+                      (push arguments calls)
+                      (org-files-db-test--fixture "headings")))
+            (spy-on 'completing-read :and-call-fake
+                    #'org-files-db-test--select-first-candidate)
+            (org-files-db-query
+             '(headings) :sources '("/n/a.org") :recursive t
+             :action (lambda (record)
+                       (setq selected
+                             (list record
+                                   (org-files-db-presentation-ad-hoc-p
+                                    (org-files-db-current-presentation))))))
+            (expect (cddr (member "--presentation-spec-json" (car calls)))
+                    :to-equal `("--source" "/n/a.org" "--recursive"
+                                "--config" ,main "(headings)"))
+            (expect (org-files-db-record-p (car selected)) :to-be-truthy)
+            (expect (cadr selected) :to-be-truthy))))
+
+      (describe "default sources"
+        (before-each
+          (require 'dired)
+          (spy-on 'read-file-name :and-return-value "/n/typed.org")
+          (spy-on 'dired-get-marked-files
+                  :and-return-value '("/n/a.org" "/n/dir")))
+
+        (it "picks default ad-hoc sources from Dired, the visiting file or a prompt"
+          (dolist (case `((dired ("/n/a.org" "/n/dir") 0 1)
+                          (file (,(expand-file-name "visited.org" dir)) 0 0)
+                          (plain ("/n/typed.org") 1 0)))
+            (pcase-let ((`(,kind ,expected ,prompts ,marked) case))
+              (spy-calls-reset 'dired-get-marked-files)
+              (spy-calls-reset 'read-file-name)
+              (with-temp-buffer
+                (pcase kind
+                  ('dired (setq major-mode 'dired-mode))
+                  ('file (setq buffer-file-name
+                               (expand-file-name "visited.org" dir))))
+                (expect (org-files-db-query--read-sources) :to-equal expected))
+              (expect (length (spy-calls-all 'read-file-name))
+                      :to-equal prompts)
+              (expect (length (spy-calls-all 'dired-get-marked-files))
+                      :to-equal marked))))
+
+        (it "refuses Dired without a file at point before any process"
+          (spy-on 'org-files-db-process--call-json :and-throw-error 'error)
+          (spy-on 'org-files-db-process--run-process :and-throw-error 'error)
+          (dolist (marked '(nil (nil)))
+            (spy-on 'dired-get-marked-files :and-return-value marked)
+            (with-temp-buffer
+              (setq major-mode 'dired-mode)
+              (expect (org-files-db-query--read-sources)
+                      :to-throw 'user-error '("No file at point"))))
+          (expect 'org-files-db-process--call-json :not :to-have-been-called)
+          (expect 'org-files-db-process--run-process
+                  :not :to-have-been-called))
+
+        (it "forwards the arguments of the ad-hoc query commands"
+          (spy-on 'org-files-db-query)
+          (spy-on 'org-files-db-show-query)
+          (org-files-db-query-ad-hoc '(headings) '("/n/a.org") t)
+          (org-files-db-show-query-ad-hoc '(files) '("/n/dir"))
+          (let ((query-args (spy-calls-args-for 'org-files-db-query 0))
+                (show-args (spy-calls-args-for 'org-files-db-show-query 0)))
+            (expect (car query-args) :to-equal '(headings))
+            (expect (plist-get (cdr query-args) :sources)
+                    :to-equal '("/n/a.org"))
+            (expect (plist-get (cdr query-args) :recursive) :to-be t)
+            (expect (car show-args) :to-equal '(files))
+            (expect (plist-get (cdr show-args) :sources) :to-equal '("/n/dir"))
+            (expect (plist-get (cdr show-args) :recursive) :to-be nil)))
+
+        (it "enables recursion with a prefix argument"
+          (let ((org-files-db-configs `(("main" . ,main)))
+                (org-files-db-default-config "main")
+                (org-files-db-cache-mode nil)
+                (file (expand-file-name "visited.org" dir)))
+            (spy-on 'org-files-db-process--call-json :and-call-fake
+                    (lambda (arguments &optional _input)
+                      (push arguments calls)
+                      (org-files-db-test--empty-wire)))
+            (spy-on 'read-from-minibuffer :and-return-value "(headings)")
+            (spy-on 'pop-to-buffer-same-window :and-call-fake #'identity)
+            (unwind-protect
+                (dolist (prefix '((4) nil))
+                  (setq calls nil)
+                  (with-temp-buffer
+                    (setq buffer-file-name file)
+                    (let ((current-prefix-arg prefix))
+                      (call-interactively #'org-files-db-show-query-ad-hoc)))
+                  (let ((arguments (car calls)))
+                    (expect (cadr (member "--source" arguments)) :to-equal file)
+                    (expect (and (member "--recursive" arguments) t)
+                            :to-equal (and prefix t))
+                    (expect (cadr (member "--config" arguments)) :to-equal main)))
+              (when (get-buffer "*org-files-db: query*")
+                (kill-buffer "*org-files-db: query*"))))))))
+
   (it "opens filesystem query results with their own presentation defaults"
     (let* ((org-files-db-test--directory (make-temp-file "org-files-db-fs-" t))
            (main (org-files-db-test--config-file "main.toml"))
@@ -2643,6 +2902,101 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
                             ('heading "Heading opened")
                             ('link "Link opened")
                             (_ "File opened"))))))))
+
+    (it "opens ad-hoc results without the index"
+      (let* ((web (expand-file-name "web.org"
+                                    org-files-db-test--actions-directory))
+             (heading (org-files-db-test--actions-record
+                       'heading file
+                       :byte-start (string-bytes org-files-db-test--actions-prefix)
+                       :line 3))
+             (link (org-files-db-test--actions-record
+                    'link web :line 2 :byte-start 10))
+             (org-files-db-actions--current-presentation
+              (org-files-db-test--ad-hoc-presentation heading link))
+             opened-directory opened-link)
+        (with-temp-file web
+          (insert "* Web\nSee [[https://example.org][Example]].\n"))
+        (spy-on 'org-files-db-process--call-json :and-throw-error 'error)
+        (spy-on 'dired :and-call-fake
+                (lambda (directory &rest _) (setq opened-directory directory)))
+        (spy-on 'org-link-open :and-call-fake
+                (lambda (link &rest _)
+                  (setq opened-link (org-element-property :raw-link link))))
+        (dolist (case
+                 `((,(lambda () (org-files-db-actions-open-result heading))
+                    ,(lambda () (list (buffer-file-name) (line-number-at-pos)))
+                    ,(list file 3))
+                   (,(lambda ()
+                       (org-files-db-actions-open-directory
+                        (org-files-db-test--actions-record
+                         'fs_dir org-files-db-test--actions-directory)))
+                    ,(lambda () opened-directory)
+                    ,org-files-db-test--actions-directory)
+                   (,(lambda ()
+                       (org-files-db-actions-open-directory
+                        (org-files-db-test--actions-record 'fs_file file)))
+                    ,(lambda () opened-directory)
+                    ,(file-name-as-directory org-files-db-test--actions-directory))
+                   (,(lambda () (org-files-db-actions-open-link-target link))
+                    ,(lambda () opened-link)
+                    "https://example.org")))
+          (pcase-let ((`(,action ,observe ,expected) case))
+            (setq opened-directory nil opened-link nil)
+            (expect (funcall action) :to-be nil)
+            (expect (funcall observe) :to-equal expected)))
+        (expect 'org-files-db-process--run-process :not :to-have-been-called)
+        (expect 'org-files-db-process--call-json :not :to-have-been-called)))
+
+    (it "refuses id-dependent actions for ad-hoc results"
+      (require 'org-id)
+      (spy-on 'org-files-db-process--call-json :and-throw-error 'error)
+      (spy-on 'org-id-get-create :and-throw-error 'error)
+      (spy-on 'read-file-name :and-throw-error 'error)
+      (spy-on 'yes-or-no-p :and-throw-error 'error)
+      (let* ((file-record (org-files-db-test--actions-record 'file file))
+             (heading (org-files-db-test--actions-record
+                       'heading file :line 3 :byte-start 0))
+             (presentation
+              (org-files-db-test--ad-hoc-presentation file-record heading))
+             (directory (expand-file-name
+                         "sub" org-files-db-test--actions-directory)))
+        (make-directory directory)
+        (dolist (thunk
+                 (list
+                  (lambda ()
+                    (let ((org-files-db-actions--current-presentation
+                           presentation))
+                      (with-temp-buffer
+                        (org-files-db-actions-insert-file-link file-record))))
+                  (lambda ()
+                    (let ((org-files-db-actions--current-presentation
+                           presentation))
+                      (with-temp-buffer
+                        (org-files-db-actions-insert-heading-link heading))))
+                  (lambda ()
+                    (let ((org-files-db-actions--current-presentation
+                           presentation))
+                      (org-files-db-actions-rename-file file-record)))
+                  (lambda ()
+                    (org-files-db-outline-export (list heading) presentation))
+                  (lambda ()
+                    (org-files-db-outline-query '(headings) :sources (list file)))
+                  (lambda ()
+                    (let ((org-files-db-actions--current-presentation
+                           presentation))
+                      (org-files-db-rename-directory directory "renamed")))
+                  (lambda ()
+                    (org-files-db-reload-results (list heading) presentation))))
+          (let ((err (org-files-db-test--ad-hoc-error thunk)))
+            (expect (car err) :to-be 'user-error)
+            (expect (cadr err) :to-match "ad-hoc results")))
+        (expect (file-directory-p directory) :to-be t)
+        (expect 'org-files-db-process--run-process :not :to-have-been-called)
+        (expect 'org-files-db-process--call-json :not :to-have-been-called)
+        (expect 'org-id-get-create :not :to-have-been-called)
+        (expect 'read-file-name :not :to-have-been-called)
+        (expect 'yes-or-no-p :not :to-have-been-called)))
 
     (it "opens the containing directory of file and root results"
       (dolist (kind '(file root))
@@ -4392,6 +4746,60 @@ SCHEDULED: <2026-10-02 Fri>
 
 (provide 'org-files-db-test)
 
+(describe "ad-hoc result buffer"
+  (let (calls main)
+    (before-each
+      (setq org-files-db-test--directory
+            (make-temp-file "org-files-db-adhoc-buffer-" t)
+            main (org-files-db-test--config-file "main.toml")
+            org-files-db-cache-mode nil
+            calls nil)
+      (spy-on 'org-files-db-process--call-json :and-call-fake
+              (lambda (arguments &optional _input)
+                (push arguments calls)
+                (org-files-db-test--fixture "headings")))
+      (spy-on 'pop-to-buffer-same-window :and-call-fake #'identity))
+
+    (after-each
+      (when (get-buffer "*org-files-db: query*")
+        (kill-buffer "*org-files-db: query*"))
+      (when (file-directory-p org-files-db-test--directory)
+        (delete-directory org-files-db-test--directory t)))
+
+    (it "refreshes an ad-hoc buffer by re-running the ad-hoc query"
+      (let ((org-files-db-configs `(("main" . ,main)))
+            (org-files-db-default-config "main"))
+        (with-current-buffer
+            (org-files-db-show-query '(headings) :sources '("/n/a.org" "/n/dir")
+                                     :recursive t)
+          (org-files-db-results-refresh)
+          (expect (length calls) :to-be 2)
+          (expect (car calls) :to-equal (cadr calls))
+          (dolist (arguments calls)
+            (expect (member "--source" arguments) :to-be-truthy)
+            (expect (member "--recursive" arguments) :to-be-truthy)
+            (expect (seq-filter (lambda (argument)
+                                  (string-prefix-p "--expect-" argument))
+                                arguments)
+                    :to-equal nil)
+            (expect (seq-some (lambda (argument) (string-match-p "(id " argument))
+                              arguments)
+                    :to-be nil)))))
+
+    (it "refreshes relative sources from a buffer in another directory"
+      (let ((org-files-db-configs `(("main" . ,main)))
+            (org-files-db-default-config "main")
+            (default-directory (file-name-as-directory
+                                (expand-file-name "rel" org-files-db-test--directory))))
+        (with-current-buffer
+            (org-files-db-show-query '(headings) :sources '("a.org"))
+          (let ((default-directory "/"))
+            (org-files-db-results-refresh))
+          (expect (length calls) :to-be 2)
+          (expect (car calls) :to-equal (cadr calls))
+          (expect (cadr (member "--source" (car calls)))
+                  :to-equal (expand-file-name "a.org" default-directory)))))))
+
 (describe "view candidate cache"
   (let (status-calls presentation-calls generation date presentations)
     (before-each
@@ -4650,6 +5058,118 @@ SCHEDULED: <2026-10-02 Fri>
                 '("--error-format" "json" "search" "--format" "json"
                   "--occurrences" "--body" "test")))))
 
+  (it "passes ad-hoc sources to search"
+    (cl-letf (((symbol-function 'org-files-db-process--run-process)
+               #'org-files-db-test--search-process))
+      (dolist (case '((nil nil ("/n/a.org") nil
+                           ("--occurrences" "--source" "/n/a.org" "test"))
+                      (title nil ("/n/a.org" "/n/dir") nil
+                             ("--occurrences" "--title" "--source" "/n/a.org"
+                              "--source" "/n/dir" "test"))
+                      (body nil ("/n/dir") t
+                            ("--occurrences" "--body" "--source" "/n/dir"
+                             "--recursive" "test"))
+                      (nil t ("/n/a.org") t
+                           ("--occurrences" "--substring" "--source" "/n/a.org"
+                            "--recursive" "test"))
+                      (nil nil nil nil ("--occurrences" "test"))))
+        (pcase-let ((`(,scope ,substring ,sources ,recursive ,expected) case))
+          (setq calls nil)
+          (let ((org-files-db-search--scope scope))
+            (org-files-db-search-occurrences "test" nil substring sources
+                                             recursive))
+          (expect (cddr (member "--format" (car calls))) :to-equal expected)))))
+
+  (it "passes the configuration after the ad-hoc flags"
+    (cl-letf (((symbol-function 'org-files-db-process--config-arguments)
+               (lambda (&rest _) '("--config" "/c.toml")))
+              ((symbol-function 'org-files-db-process--run-process)
+               #'org-files-db-test--search-process))
+      (dolist (case '((nil nil
+                           ("--occurrences" "--source" "/n/a.org" "--recursive"
+                            "test"))
+                      ("notes" nil
+                       ("--occurrences" "--source" "/n/a.org" "--recursive"
+                        "--config" "/c.toml" "test"))
+                      (nil "notes"
+                           ("--occurrences" "--source" "/n/a.org" "--recursive"
+                            "--config" "/c.toml" "test"))))
+        (pcase-let ((`(,config ,default ,expected) case))
+          (let ((org-files-db-default-config default))
+            (org-files-db-search-occurrences "test" config nil '("/n/a.org") t))
+          (expect (cddr (member "--format" (car calls))) :to-equal expected)))))
+
+  (it "rejects invalid search sources before a process"
+    (spy-on 'org-files-db-process--run-process :and-throw-error 'error)
+    (dolist (sources '("/n/a.org" ("") (42)))
+      (expect (org-files-db-search-occurrences "test" nil nil sources)
+              :to-throw 'user-error))
+    (expect 'org-files-db-process--run-process :not :to-have-been-called))
+
+  (it "passes sources from the search commands"
+    (let (seen)
+      (spy-on 'org-files-db-search--input-occurrences :and-call-fake
+              (lambda (&rest _)
+                (push (list org-files-db-search--scope
+                            org-files-db-search--sources
+                            org-files-db-search--recursive)
+                      seen)
+                (list (org-files-db-search--make-occurrence
+                       :heading-id 1 :title "T" :file "/n/a.org" :field 'body
+                       :line 3 :snippet "x" :ranges nil))))
+      (spy-on 'read-string :and-return-value "test")
+      (spy-on 'completing-read :and-call-fake
+              (lambda (_prompt table &rest _)
+                (car (all-completions "" table))))
+      (spy-on 'org-files-db-actions--goto)
+      (let ((ivy-mode nil))
+        (org-files-db-search nil '("/n/a.org") t)
+        (org-files-db-search-title nil '("/n/dir") nil)
+        (org-files-db-search-body nil '("/n/b.org" "/n/c.org") t)
+        (org-files-db-search))
+      (expect (nreverse seen) :to-equal
+              '((nil ("/n/a.org") t)
+                (title ("/n/dir") nil)
+                (body ("/n/b.org" "/n/c.org") t)
+                (nil nil nil)))))
+
+  (it "searches the sources of the ad-hoc command, recursively with a prefix"
+    (let ((file "/n/visited.org"))
+      (spy-on 'org-files-db-search)
+      (with-temp-buffer
+        (setq buffer-file-name file)
+        (let ((current-prefix-arg '(4)))
+          (call-interactively #'org-files-db-search-ad-hoc))
+        (let ((current-prefix-arg nil))
+          (call-interactively #'org-files-db-search-ad-hoc))
+        (set-buffer-modified-p nil))
+      (expect (spy-calls-args-for 'org-files-db-search 0)
+              :to-equal (list nil (list file) t))
+      (expect (spy-calls-args-for 'org-files-db-search 1)
+              :to-equal (list nil (list file) nil))))
+
+  (it "runs an ad-hoc search end to end"
+    (let ((file (expand-file-name "visited.org" temporary-file-directory))
+          goto)
+      (cl-letf (((symbol-function 'org-files-db-process--run-process)
+                 #'org-files-db-test--search-process)
+                ((symbol-function 'read-string) (lambda (&rest _) "test"))
+                ((symbol-function 'completing-read)
+                 (lambda (_prompt table &rest _)
+                   (nth 0 (all-completions "" table))))
+                ((symbol-function 'org-files-db-actions--goto)
+                 (lambda (&rest args) (setq goto args))))
+        (let ((ivy-mode nil)
+              (current-prefix-arg '(4)))
+          (with-temp-buffer
+            (setq buffer-file-name file)
+            (call-interactively #'org-files-db-search-ad-hoc)
+            (set-buffer-modified-p nil))))
+      (expect (cddr (member "--format" (car calls))) :to-equal
+              `("--occurrences" "--source" ,file "--recursive"
+                "\"test\"*"))
+      (expect goto :to-equal '("/n/a.org" 8 70))))
+
   (it "binds the scope in the title and body commands"
     (let (scopes)
       (spy-on 'org-files-db-search :and-call-fake
@@ -4788,5 +5308,32 @@ SCHEDULED: <2026-10-02 Fri>
     (let ((org-files-db-search-min-input 3))
       (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "ab")))
         (expect (org-files-db-search--read-expression) :to-throw 'user-error)))))
+
+(describe "ad-hoc sources with a real orgfdb (integration)"
+  (it "queries a temporary Org file without an index"
+    (let ((executable (getenv "ORG_FILES_DB_TEST_ORGFDB")))
+      (unless (and executable (file-executable-p executable))
+        (buttercup-skip
+         "Set ORG_FILES_DB_TEST_ORGFDB to an orgfdb executable to run"))
+      (let* ((directory (make-temp-file "org-files-db-real-" t))
+             (file (expand-file-name "adhoc.org" directory))
+             (org-files-db-executable executable)
+             (org-files-db-configs nil)
+             (org-files-db-default-config nil))
+        (unwind-protect
+            (progn
+              (with-temp-file file
+                (insert "* TODO First heading\n** Second heading\n"))
+              (let ((presentation
+                     (org-files-db-query-results '(headings)
+                                                 :sources (list file))))
+                (expect (mapcar #'org-files-db-record-kind
+                                (org-files-db-presentation-records presentation))
+                        :to-equal '(root heading heading))
+                (expect (org-files-db-presentation-ad-hoc-p presentation)
+                        :to-be-truthy)
+                (expect (org-files-db-presentation-config presentation)
+                        :to-be nil)))
+          (delete-directory directory t))))))
 
 ;;; org-files-db-test.el ends here

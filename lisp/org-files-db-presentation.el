@@ -42,15 +42,31 @@
 
 (cl-defstruct (org-files-db-presentation
                (:constructor org-files-db-presentation--make-presentation))
-  "One decoded presentation-json response."
+  "One decoded presentation-json response.
+SOURCES lists the expanded ad-hoc source names, nil for the index.
+RECURSIVE is non-nil when directory sources were searched recursively."
   version
   database-id
   generation
   config
+  sources
+  recursive
   files
   results
   schemas
   rows)
+
+(defun org-files-db-presentation-ad-hoc-p (presentation)
+  "Return non-nil when PRESENTATION holds ad-hoc results.
+Ad-hoc results come from sources outside the index. Return nil for nil."
+  (and presentation (org-files-db-presentation-sources presentation) t))
+
+(defun org-files-db-presentation--require-index (presentation feature)
+  "Signal a user error when PRESENTATION is ad hoc.
+FEATURE names what needs the index."
+  (when (org-files-db-presentation-ad-hoc-p presentation)
+    (user-error "%s needs the index and is not available for ad-hoc results"
+                feature)))
 
 (cl-defstruct (org-files-db-record
                (:constructor org-files-db-presentation--make-record))

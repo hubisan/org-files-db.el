@@ -451,6 +451,8 @@ state. Return nil.
 
 With an interactive prefix argument, select the configuration."
   (interactive (org-files-db-directory--read-arguments))
+  (org-files-db-presentation--require-index
+   (org-files-db-current-presentation) "Directory rename")
   (let* ((old (directory-file-name (expand-file-name directory)))
          (new (directory-file-name
                (expand-file-name new-name (file-name-directory old))))
