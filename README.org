@@ -226,8 +226,7 @@ To also match inside words, set ~substring_search = true~ in the ~[search]~ sect
 
 Set ~org-files-db-search-input-style~ to ~fts~ to type a raw SQLite FTS5 expression instead: ~word~ (whole word only), ~pref*~ for a prefix, ~"two words"~ for a phrase, and ~AND~, ~OR~ and ~NOT~.
 
-- With ~ivy-mode~, the candidates change while you type.
-- With other completion UIs, you first type the expression and press ~RET~. Then you select a match.
+You first type the expression and press ~RET~. Then you select a match.
 
 A heading matches when all words occur in its title or body, also on different lines. Of each matching heading, the search shows the lines with the most of your words, and lines with all words come first.
 

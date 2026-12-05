@@ -33,9 +33,10 @@
 ;;
 ;; - An action receives the candidate as a plain string. Embark strips the
 ;;   text properties when it injects a target found outside the minibuffer
-;;   (a row of a result buffer), and Ivy strips them too and runs the action
-;;   after the minibuffer exited. `org-files-db-results--resolve' therefore
-;;   finds the presentation from the row or from the last read.
+;;   (a row of a result buffer), and some completion UIs strip them too and
+;;   run the action after the minibuffer exited.
+;;   `org-files-db-results--resolve' therefore finds the presentation from
+;;   the row or from the last read.
 ;; - A type keymap in `embark-keymap-alist' does not include the general
 ;;   actions; `org-files-db-embark-result-map' gets `embark-general-map' as
 ;;   parent so `E' (export) and the others stay available.

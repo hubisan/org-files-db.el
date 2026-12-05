@@ -945,7 +945,7 @@ stripped.")
 
 (defvar org-files-db-presentation--last-read nil
   "The cons (PRESENTATION . CANDIDATES) of the last `completing-read', or nil.
-Some completion UIs, such as Ivy, strip text properties and run Embark actions
+Some completion UIs strip text properties and run Embark actions
 after the minibuffer exited, when the dynamic binding of
 `org-files-db-presentation--current-read-presentation' is gone.")
 
