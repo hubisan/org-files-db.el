@@ -41,7 +41,7 @@ Find anything in your Org files from Emacs. This package is the Emacs client for
 - [[#actions][Actions]]
 - [[#customization][Customization]]
 - [[#usage][Usage]]: [[#queries][Queries]], [[#ad-hoc-queries][Ad-hoc queries]], [[#predefined-views][Predefined views]], [[#full-text-search][Full text search]], [[#result-buffer][Result buffer]], [[#outline-export][Outline export]], [[#renaming-or-moving-a-directory][Renaming or moving a directory]], [[#embark-integration][Embark integration]]
-- [[#reference][Reference]]: [[#command-reference][Commands and functions]], [[#action-reference][Actions]]
+- [[#reference][Reference]]: [[#command-reference][Command reference]], [[#action-reference][Action reference]]
 - [[#installation][Installation]]
 - [[#development][Development]]
 
@@ -391,7 +391,7 @@ Then ~embark-act~ on a result offers the actions in [[#actions][Actions]], with 
 :CUSTOM_ID: reference
 :END:
 
-** Commands and functions
+** Command reference
 :PROPERTIES:
 :CUSTOM_ID: command-reference
 :END:
@@ -731,7 +731,7 @@ It returns the table (~org-files-db-presentation~) of the query that the current
                     (org-files-db-current-presentation)))))
 #+end_src
 
-** Actions
+** Action reference
 :PROPERTIES:
 :CUSTOM_ID: action-reference
 :END:
