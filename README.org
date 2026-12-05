@@ -158,6 +158,7 @@ All options are in the customization group ~org-files-db~ (~M-x customize-group 
 |------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
 | ~org-files-db-search-input-style~        | ~words~                            | How the search reads the input, see [[#full-text-search][Full text search]]                         |
 | ~org-files-db-search-min-input~          | ~3~                                | The minimum length of the search input                                       |
+| ~org-files-db-search-live~               | ~nil~                              | Show matches while you type, see [[#full-text-search][Full text search]]                            |
 |------------------------------------------+------------------------------------+------------------------------------------------------------------------------|
 | ~org-files-db-outline-export-ancestors~  | ~t~                                | Keep the ancestors of matched headings, see [[#outline-export][Outline export]]                   |
 | ~org-files-db-outline-export-children~   | ~nil~                              | Add child headings: ~nil~, ~children~ or ~subtree~                           |
@@ -321,6 +322,8 @@ Cache mode reads the view definitions when it starts. Restart it after you chang
 The search finds words in the titles and the body text of headings and opens the matched line. First you type the words and press ~RET~. Then you select one match. Each candidate shows the heading, the file and line, and the matched line with the match highlighted.
 
 Each word matches the start of a word, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A heading matches when it contains all words. The lines with the most words come first. The input must have at least ~org-files-db-search-min-input~ characters.
+
+With ~org-files-db-search-live~ set to ~t~ there is one prompt, and the matches update while you type from ~org-files-db-search-min-input~ characters on. Each change runs ~orgfdb~ synchronously, and recent inputs are reused. An incomplete expression shows no matches, and other errors show a message. The prompt shows all matches regardless of your completion style (for example Orderless), because the text of a match does not have to contain the input. Ad-hoc search always reads the words first. It works with Vertico, ~icomplete~, ~fido-mode~ and default completion.
 
 ~org-files-db-search-input-style~ changes how words match:
 
@@ -493,7 +496,7 @@ g
 :CUSTOM_ID: org-files-db-search
 :END:
 
-It searches titles and body text and opens the selected match, see [[#full-text-search][Full text search]]. It returns the match (an ~org-files-db-search-occurrence~). The optional arguments are CONFIG, SOURCES and RECURSIVE. A prefix argument asks for CONFIG first. SOURCES and RECURSIVE search outside the index.
+It searches titles and body text and opens the selected match, see [[#full-text-search][Full text search]]. It returns the match (an ~org-files-db-search-occurrence~). The optional arguments are CONFIG, SOURCES and RECURSIVE. A prefix argument asks for CONFIG first. SOURCES and RECURSIVE search outside the index. With ~org-files-db-search-live~ set to ~t~ the matches update while you type, but not for SOURCES.
 
 #+begin_src emacs-lisp
 ;; Search the index of the configuration "work".
