@@ -12,7 +12,7 @@ This package is the *Emacs client* for [[https://github.com/hubisan/org-files-db
 :END:
 
 - Query Org headings, links and files. The query language is inspired by [[https://github.com/alphapapa/org-ql][org-ql]].
-- Full text search: type a few words and jump to the matched line.
+- Full text search: type a few words and jump to the matched line. With live search, the matches update while you type.
 - Act on a result: open it, insert a link to it, follow its link, or rename its file and update the links to it.
 - Watch mode keeps the index current, and cache mode prepares large views in advance.
 - Save queries as named views with their own columns, sort order and action.
@@ -333,11 +333,15 @@ Cache mode reads the view definitions when it starts. *Restart it* after you cha
 :CUSTOM_ID: full-text-search
 :END:
 
-The search finds words in the titles and the body text of headings and opens the matched line. First you type the words and press ~RET~. Then you select one match. Each candidate shows the heading, the file and line, and the matched line with the match highlighted.
+The search finds words in the titles and the body text of headings and opens the matched line. By default you first type the words and press ~RET~. Then you select one match. Each candidate shows the heading, the file and line, and the matched line with the match highlighted.
 
 Each word matches the *start of a word*, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A heading matches when it contains all words. The lines with the most words come first. The input must have at least ~org-files-db-search-min-input~ characters.
 
-With ~org-files-db-search-live~ set to ~t~ there is one prompt, and the matches update while you type from ~org-files-db-search-min-input~ characters on. Each change runs ~orgfdb~ synchronously, and recent inputs are reused. An incomplete expression shows no matches, and other errors show a message. The prompt shows all matches regardless of your completion style (for example Orderless), because the text of a match does not have to contain the input. Ad-hoc search always reads the words first. It works with Vertico, ~icomplete~, ~fido-mode~ and default completion.
+*Live search:* set ~org-files-db-search-live~ to ~t~ to see the matches while you type. Then there is only one prompt, and the matches update from ~org-files-db-search-min-input~ characters on. Each change runs ~orgfdb~ and waits for it. Emacs reuses the results of recent inputs. An incomplete input shows no matches, other errors show a message. Your completion style (for example Orderless) does not filter the matches, because the text of a match does not have to contain the input. Live search works with Vertico, ~icomplete~, ~fido-mode~ and default completion. Ad-hoc search always reads the words first.
+
+#+begin_src emacs-lisp
+(setq org-files-db-search-live t)
+#+end_src
 
 ~org-files-db-search-input-style~ changes how words match:
 
