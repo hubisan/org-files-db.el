@@ -302,6 +302,7 @@ the index changed since PRESENTATION; then nothing is exported."
                       (memq (org-files-db-record-kind record) '(heading root)))
                     records)
     (user-error "Outline export needs heading results"))
+  (org-files-db-presentation--require-index presentation "Outline export")
   (let ((items (mapcan #'org-files-db-outline--file-items
                        (org-files-db-outline--fetch records presentation))))
     (pop-to-buffer-same-window (org-files-db-outline--render items))))
@@ -310,7 +311,8 @@ the index changed since PRESENTATION; then nothing is exported."
 (defun org-files-db-outline-query (query &rest keys)
   "Show the headings of structural QUERY directly as an Org outline of links.
 KEYS are the keywords :config, :columns, :sort and :row-source of
-`org-files-db-query'. File root results are exported as their file heading.
+`org-files-db-query'. Ad-hoc :sources are not supported. File root results
+are exported as their file heading.
 Return the outline buffer. See `org-files-db-outline-export'."
   (interactive
    (cons (org-files-db-query--read-query)
@@ -318,6 +320,8 @@ Return the outline buffer. See `org-files-db-outline-export'."
                         current-prefix-arg))))
   (unless (eq (org-files-db-query--target query) 'headings)
     (user-error "Outline export needs heading results"))
+  (when (plist-get keys :sources)
+    (user-error "Outline export needs the index and is not available for ad-hoc results"))
   (let ((presentation (apply #'org-files-db-query-results query keys)))
     (org-files-db-outline-export
      (org-files-db-presentation-records presentation) presentation)))

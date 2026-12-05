@@ -176,6 +176,8 @@ error for a non-link RECORD. No orgfdb process is started."
 Signal a user error outside a result action or when the index changed."
   (unless org-files-db-actions--current-presentation
     (user-error "No query context for this action"))
+  (org-files-db-presentation--require-index
+   org-files-db-actions--current-presentation "Link insertion")
   (condition-case nil
       (let ((id (org-files-db-record-id record)))
         (or (seq-find (lambda (result) (equal (alist-get 'id result) id))
@@ -431,6 +433,8 @@ skipped. Return nil."
     (user-error "Result is not a file"))
   (unless org-files-db-actions--current-presentation
     (user-error "No query context for this action"))
+  (org-files-db-presentation--require-index
+   org-files-db-actions--current-presentation "File rename")
   (let* ((old-file (expand-file-name (org-files-db-record-file record)))
          (links (condition-case nil
                     (org-files-db-query--guarded-json

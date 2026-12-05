@@ -172,8 +172,8 @@ action for RET. Reuse an existing buffer of that name and return it."
 (defun org-files-db-show-query (query &rest keys)
   "Show the rows of structural QUERY in a result buffer and return it.
 KEYS are the keywords of `org-files-db-query': :config, :columns, :sort,
-:row-source, :show-hidden and :action. In the buffer, RET runs the action,
-o exports an outline and g runs the query again."
+:row-source, :show-hidden, :action, :sources and :recursive. In the buffer,
+RET runs the action, o exports an outline and g runs the query again."
   (interactive
    (cons (org-files-db-query--read-query)
          (list :config (org-files-db-process--interactive-config-name
@@ -190,10 +190,33 @@ o exports an outline and g runs the query again."
          (arguments (copy-sequence keys)))
     (cl-remf arguments :action)
     (setq arguments (plist-put arguments :show-hidden show-hidden))
+    ;; Validate and expand once so that a refresh does not depend on
+    ;; `default-directory'.
+    (when (or (plist-get arguments :sources) (plist-get arguments :recursive))
+      (setq arguments
+            (plist-put arguments :sources
+                       (org-files-db-query--check-sources
+                        (plist-get arguments :sources)
+                        (plist-get arguments :recursive)))))
     (org-files-db-results--show
      "*org-files-db: query*"
      (lambda () (apply #'org-files-db-query-results query arguments))
      action)))
+
+;;;###autoload
+(defun org-files-db-show-query-ad-hoc (query sources &optional recursive)
+  "Show the rows of structural QUERY on SOURCES in a result buffer.
+SOURCES is a list of files and directories queried instead of the index.
+Non-nil RECURSIVE searches directory sources recursively. The g key runs the
+ad-hoc query again. See `org-files-db-show-query'.
+
+Interactively, SOURCES are the marked files in Dired, else the file of the
+current buffer, else a file or directory read from the minibuffer.
+A prefix argument searches directories recursively."
+  (interactive
+   (let ((sources (org-files-db-query--read-sources)))
+     (list (org-files-db-query--read-query) sources current-prefix-arg)))
+  (org-files-db-show-query query :sources sources :recursive (and recursive t)))
 
 ;;; Outline export
 
