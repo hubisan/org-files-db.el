@@ -191,7 +191,7 @@ The cells use the faces of the group, for example ~org-files-db-todo~, ~org-file
 :CUSTOM_ID: queries
 :END:
 
-A query starts with a target: ~headings~, ~files~, ~links~, ~fs-files~ or ~fs-dirs~. Conditions follow the target. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/query-language.org][query language reference]] lists all predicates. A query is a quoted form or a string.
+A query starts with a *target*: ~headings~, ~files~, ~links~, ~fs-files~ or ~fs-dirs~. Conditions follow the target. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/query-language.org][query language reference]] lists all predicates. A query is a quoted form or a string.
 
 #+begin_src emacs-lisp
 (org-files-db-query '(headings (tags "public")))
@@ -207,7 +207,7 @@ A query starts with a target: ~headings~, ~files~, ~links~, ~fs-files~ or ~fs-di
 :CUSTOM_ID: columns
 :END:
 
-~orgfdb~ formats the table of results. The [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/presentation.org][presentation reference]] lists the column names. A column is a list with the column name and its options:
+~:columns~ sets the columns of the result table. A column is a list with the *column name* and its *options*. ~orgfdb~ builds the table, so its [[https://github.com/hubisan/org-files-db/blob/main/docs/reference/presentation.org][presentation reference]] lists all column names:
 
 #+begin_src emacs-lisp
 (org-files-db-query
@@ -264,7 +264,7 @@ A match with an empty list gives no row. All rows of one match open the same pla
 :CUSTOM_ID: ad-hoc-queries
 :END:
 
-An ad-hoc query runs on files and directories that are not in the index. ~orgfdb~ indexes them in memory for one run and writes nothing. All targets work. It needs an ~orgfdb~ that supports ~--source~.
+An ad-hoc query runs on files and directories that are *not in the index*. ~orgfdb~ indexes them in memory for one run and writes nothing. All targets work. It needs an ~orgfdb~ that supports ~--source~.
 
 The ad-hoc commands take the marked files in Dired (or the file at point), else the file of the current buffer, else a file or directory that you type. A prefix argument also searches subdirectories. They always use the default configuration, which supplies only the TODO keywords, link protocols and time zone. From Lisp, give ~:sources~ and ~:recursive~ to ~org-files-db-query~, ~org-files-db-query-results~ or ~org-files-db-show-query~:
 
@@ -285,7 +285,7 @@ Limits:
 :CUSTOM_ID: predefined-views
 :END:
 
-A view is a query with a name and its own columns, sort order and action. Define views in ~org-files-db-views~:
+A view is a *query with a name* and its own columns, sort order and action. Define views in ~org-files-db-views~:
 
 #+begin_src emacs-lisp
 (setq org-files-db-views
@@ -318,7 +318,7 @@ Each view has a unique name and these keys, each one time:
 
 While [[#org-files-db-cache-mode][org-files-db-cache-mode]] is on, ~orgfdb~ prepares each view with ~:cache t~ in advance and keeps it current. Emacs also keeps the completion candidates of these views, so they open at once. Emacs builds the candidates again when the index, the view definition or the date changes. To find out whether the index changed, Emacs runs one short ~orgfdb status~ call. Views without ~:cache t~ run as normal queries.
 
-Cache mode reads the view definitions when it starts. Restart it after you change ~org-files-db-views~, ~org-files-db-configs~, the default configuration, or ~org-files-db-show-hidden~ for a cached filesystem view. The prepared views belong to the Emacs session. Emacs removes them when you stop cache mode or exit Emacs.
+Cache mode reads the view definitions when it starts. *Restart it* after you change ~org-files-db-views~, ~org-files-db-configs~, the default configuration, or ~org-files-db-show-hidden~ for a cached filesystem view. The prepared views belong to the Emacs session. Emacs removes them when you stop cache mode or exit Emacs.
 
 *** Watch mode
 :PROPERTIES:
@@ -334,7 +334,7 @@ Cache mode reads the view definitions when it starts. Restart it after you chang
 
 The search finds words in the titles and the body text of headings and opens the matched line. First you type the words and press ~RET~. Then you select one match. Each candidate shows the heading, the file and line, and the matched line with the match highlighted.
 
-Each word matches the start of a word, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A heading matches when it contains all words. The lines with the most words come first. The input must have at least ~org-files-db-search-min-input~ characters.
+Each word matches the *start of a word*, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A heading matches when it contains all words. The lines with the most words come first. The input must have at least ~org-files-db-search-min-input~ characters.
 
 ~org-files-db-search-input-style~ changes how words match:
 
@@ -356,7 +356,7 @@ A result buffer shows all rows in a read-only buffer instead of the minibuffer. 
 - ~g~ runs the query again.
 - ~n~ and ~p~ go to the next and the previous line.
 
-If the query finds nothing, the buffer shows "No results". All queries share the buffer ~*org-files-db: query*~, and a new query replaces its rows. Each view has its own buffer ~*org-files-db: NAME*~. Emacs does not update a buffer automatically.
+If the query finds nothing, the buffer shows "No results". All queries share the buffer ~*org-files-db: query*~, and a new query replaces its rows. Each view has its own buffer ~*org-files-db: NAME*~. Emacs does *not update a buffer automatically*.
 
 Some actions get more data from ~orgfdb~ when you run them, for example the link and rename actions. If ~orgfdb~ indexed the files again after Emacs made the list, the action stops with "Index changed, run the query again" and changes nothing. Then run the query again.
 
@@ -381,17 +381,17 @@ The outline options in [[#customization][Customization]] add ancestors, children
 - Links from files outside the directory to files inside it change. They keep their format, description, search option, and relative or absolute form. Links to the directory itself also change.
 - Relative links between files inside the directory stay the same, unless they go through the directory name, for example ~../dir/file.org~. Absolute links between them change.
 - A move to a different parent also changes relative links from files inside the directory to files outside it. A rename in the same parent does not.
-- The command shows its plan in ~*org-files-db rename directory*~, like a diff, and changes nothing until you confirm. It skips a link whose text is not the same as in the index and counts it in the message.
+- The command shows its plan in ~*org-files-db rename directory*~, like a diff, and changes nothing *until you confirm*. It skips a link whose text is not the same as in the index and counts it in the message.
 - The command stops if the index changed, if the new path exists or is inside the directory, or if a buffer of an affected file has unsaved changes. Buffers of files inside the directory move with it.
 - If a step fails, the command restores the files and moves the directory back. The error lists each change that it did not undo.
-- The command does not check whether the directory is a configured root. Do not move a root.
+- The command does not check whether the directory is a configured root. *Do not move a root.*
 
 ** Embark integration
 :PROPERTIES:
 :CUSTOM_ID: embark-integration
 :END:
 
-You do not need Embark. To use it, turn on [[#org-files-db-embark-mode][org-files-db-embark-mode]]:
+You do *not need* Embark. To use it, turn on [[#org-files-db-embark-mode][org-files-db-embark-mode]]:
 
 #+begin_src emacs-lisp
 (with-eval-after-load 'embark
