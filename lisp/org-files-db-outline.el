@@ -279,9 +279,13 @@ of the file heading."
           (let ((start (point)))
             (insert (string-join (plist-get item :blocks) "\n") "\n")
             (when (plist-get item :matched)
+              ;; Start after the stars, so they keep their face (for
+              ;; example `org-hide' with `org-indent-mode').
               (let ((overlay (save-excursion
                                (goto-char start)
-                               (make-overlay start (line-end-position)))))
+                               (skip-chars-forward "*")
+                               (skip-chars-forward " ")
+                               (make-overlay (point) (line-end-position)))))
                 (overlay-put overlay 'face 'org-files-db-outline-match)
                 (overlay-put overlay 'org-files-db-outline-match t)))))
         (goto-char (point-min))

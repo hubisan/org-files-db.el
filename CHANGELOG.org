@@ -2,6 +2,7 @@
 
 * Unreleased
 
+- =FIXED= The outline export highlights a matched heading from its title on, the stars keep their face. Before, ~org-files-db-outline-match~ also covered the stars, which made the hidden stars of ~org-indent-mode~ visible (#125).
 - =CHANGED= Opening a heading, also from ~org-files-db-search~, unfolds the heading with its body and all its subheadings instead of leaving it folded.
 - =ADDED= ~org-files-db-search-live~ shows the matches of ~org-files-db-search~, ~org-files-db-search-title~ and ~org-files-db-search-body~ while you type, with any standard completion UI such as Vertico, icomplete or default completion. The matches update from ~org-files-db-search-min-input~ characters on, recent inputs are reused, and the completion style (for example Orderless) does not filter them. Ad-hoc search always reads the input first (#120).
 - =FIXED= The README said that showing the same query again reuses its buffer. All queries share ~*org-files-db: query*~ and a new query replaces its rows. Each view has its own buffer (#117).
