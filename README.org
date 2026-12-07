@@ -337,7 +337,7 @@ The search finds words in the titles and the body text of headings and opens the
 
 Each word matches the *start of a word*, in any order: ~rez foc~ finds a heading "Focaccia" with "Rezept" in its body. A heading matches when it contains all words. The lines with the most words come first. The input must have at least ~org-files-db-search-min-input~ characters.
 
-*Live search:* set ~org-files-db-search-live~ to ~t~ to see the matches while you type. Then there is only one prompt, and the matches update from ~org-files-db-search-min-input~ characters on. Each change runs ~orgfdb~ and waits for it. Emacs reuses the results of recent inputs. An incomplete input shows no matches, other errors show a message. Your completion style (for example Orderless) does not filter the matches, because the text of a match does not have to contain the input. Live search works with Vertico, ~icomplete~, ~fido-mode~ and default completion. Ad-hoc search always reads the words first.
+*Live search:* set ~org-files-db-search-live~ to ~t~ to see the matches while you type. Then there is only one prompt, and the matches update from ~org-files-db-search-min-input~ characters on. Each change runs ~orgfdb~ and waits for it. Emacs reuses the results of recent inputs. An incomplete input shows no matches, other errors show a message. Your completion style (for example Orderless) does not filter the matches, because the text of a match does not have to contain the input. Live search works with Vertico, ~icomplete~, ~fido-mode~ and default completion. Ad-hoc search is live too; there ~orgfdb~ reads the files on each change, so a large directory responds slower.
 
 #+begin_src emacs-lisp
 (setq org-files-db-search-live t)
@@ -514,7 +514,7 @@ g
 :CUSTOM_ID: org-files-db-search
 :END:
 
-It searches titles and body text and opens the selected match, see [[#full-text-search][Full text search]]. It returns the match (an ~org-files-db-search-occurrence~). The optional arguments are CONFIG, SOURCES and RECURSIVE. A prefix argument asks for CONFIG first. SOURCES and RECURSIVE search outside the index. With ~org-files-db-search-live~ set to ~t~ the matches update while you type, but not for SOURCES.
+It searches titles and body text and opens the selected match, see [[#full-text-search][Full text search]]. It returns the match (an ~org-files-db-search-occurrence~). The optional arguments are CONFIG, SOURCES and RECURSIVE. A prefix argument asks for CONFIG first. SOURCES and RECURSIVE search outside the index. With ~org-files-db-search-live~ set to ~t~ the matches update while you type, also for SOURCES.
 
 #+begin_src emacs-lisp
 ;; Search the index of the configuration "work".
