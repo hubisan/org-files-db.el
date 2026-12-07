@@ -16,7 +16,7 @@ make setup
 
 - Package files belong in ~lisp/~.
 - Buttercup tests belong in ~tests/~.
-- User-visible changes belong in ~CHANGELOG.org~.
+- User-visible changes belong in ~CHANGELOG.org~, under the heading of the new version. Each such change raises the version in ~lisp/org-files-db.el~ and ~Eask~: the minor version for additions and changes, the patch version for fixes only.
 
 ** Checks
 
