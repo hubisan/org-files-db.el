@@ -32,6 +32,7 @@
 (require 'seq)
 
 (declare-function org-fold-show-context "org-fold" (&optional key))
+(declare-function org-fold-show-subtree "org-fold" ())
 (declare-function org-id-get-create "org-id" (&optional force))
 (declare-function org-id-new "org-id" (&optional prefix))
 (declare-function org-files-db-reload-results "org-files-db-query"
@@ -75,11 +76,14 @@ buffer. Widen the buffer first."
   "Visit FILE and move point to BYTE-START or, failing that, LINE.
 BYTE-START is a 0-based byte offset in FILE. When the line at that position
 differs from LINE, move to LINE instead. Without either, stay at the start of
-the buffer. Reveal the location when the buffer is in Org mode."
+the buffer. Reveal the location when the buffer is in Org mode. At a
+heading, also show its body and all its subheadings."
   (find-file file)
   (org-files-db-actions--move-to line byte-start)
   (when (derived-mode-p 'org-mode)
-    (org-fold-show-context)))
+    (org-fold-show-context)
+    (when (org-at-heading-p)
+      (org-fold-show-subtree))))
 
 (defun org-files-db-actions-open-result (record)
   "Open RECORD and return nil.

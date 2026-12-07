@@ -764,7 +764,7 @@ An action takes one result record and returns ~nil~. Use it as ~org-files-db-hea
 :CUSTOM_ID: org-files-db-actions-open-result
 :END:
 
-It opens a heading or link at its position and an Org file at its start. It opens a filesystem file with ~find-file~ and a directory in Dired. It does not start ~orgfdb~.
+It opens a heading or link at its position and an Org file at its start. It unfolds an opened heading with its body and all subheadings. It opens a filesystem file with ~find-file~ and a directory in Dired. It does not start ~orgfdb~.
 
 #+begin_src emacs-lisp
 (setq org-files-db-link-action #'org-files-db-actions-open-result)

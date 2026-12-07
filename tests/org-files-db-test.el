@@ -3314,6 +3314,22 @@ OVERRIDES is a plist keyed by keywords such as `:files' or `:results'."
         (expect (line-number-at-pos) :to-equal 2)
         (expect messages :to-equal '("Heading opened"))))
 
+    (it "unfolds an opened heading with its body and subheadings"
+      (let ((source (expand-file-name "fold.org"
+                                      org-files-db-test--actions-directory)))
+        (with-temp-file source
+          (insert "* Top\nTop body\n** Sub\nSub body\n* Next\n"))
+        (with-current-buffer (find-file-noselect source)
+          (org-mode)
+          (org-overview))
+        (org-files-db-actions-open-result
+         (org-files-db-test--actions-record 'heading source :line 1))
+        (expect (line-number-at-pos) :to-equal 1)
+        (dolist (text '("Top body" "** Sub" "Sub body"))
+          (goto-char (point-min))
+          (search-forward text)
+          (expect (org-invisible-p) :to-be nil))))
+
     (it "creates an ID for a heading link when the heading has none"
       (let* ((org-files-db-create-heading-id 'id)
              (org-files-db-configs (org-files-db-test--actions-configs))
