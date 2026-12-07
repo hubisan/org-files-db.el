@@ -5,7 +5,7 @@
   (defvar checkdoc-verb-check-experimental-flag))
 
 (package "org-files-db"
-         "0.1.0"
+         "0.2.0"
          "Emacs interface for orgfdb")
 
 (website-url "https://github.com/hubisan/org-files-db.el")

@@ -390,8 +390,8 @@ Example:
   "Whether `org-files-db-search' shows the matches while you type.
 Nil reads the search input first and then one match. Non-nil reads one
 match whose candidates update from `org-files-db-search-min-input'
-characters on; each changed input runs orgfdb synchronously. Ad-hoc
-search with sources always reads the input first.
+characters on; each changed input runs orgfdb synchronously, for ad-hoc
+sources it reads the files each time.
 Example:
 
   (setq org-files-db-search-live t)"

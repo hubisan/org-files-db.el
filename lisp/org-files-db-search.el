@@ -479,8 +479,8 @@ By default each input word matches the start of a word, in any order;
 see `org-files-db-search-input-style' for raw FTS5 expressions.
 Read the expression first, at least `org-files-db-search-min-input'
 characters, and then select an occurrence. With non-nil
-`org-files-db-search-live' and no SOURCES, one prompt shows the matches
-while you type instead. CONFIG is a name from
+`org-files-db-search-live', one prompt shows the matches while you type
+instead, also for SOURCES. CONFIG is a name from
 `org-files-db-configs'; with a prefix argument, select it first.
 SOURCES is a list of files and directories to search instead of the index;
 non-nil RECURSIVE searches directories recursively.
@@ -489,7 +489,7 @@ Return the selected `org-files-db-search-occurrence'."
    (list (org-files-db-process--interactive-config-name current-prefix-arg)))
   (let* ((org-files-db-search--sources sources)
          (org-files-db-search--recursive recursive)
-         (occurrence (if (and org-files-db-search-live (not sources))
+         (occurrence (if org-files-db-search-live
                          (org-files-db-search--read-live config)
                        (org-files-db-search--read-with-completion config))))
     (unless occurrence

@@ -5423,7 +5423,8 @@ SCHEDULED: <2026-10-02 Fri>
     (it "chooses the reader from the option and the sources"
       (dolist (case '((nil nil org-files-db-search--read-with-completion)
                       (t nil org-files-db-search--read-live)
-                      (t ("/n/a.org") org-files-db-search--read-with-completion)))
+                      (t ("/n/a.org") org-files-db-search--read-live)
+                      (nil ("/n/a.org") org-files-db-search--read-with-completion)))
         (pcase-let ((`(,live ,sources ,reader) case))
           (let ((occurrence (org-files-db-search--make-occurrence
                              :file "/n/a.org" :line 1 :byte-start 0))
@@ -5447,18 +5448,20 @@ SCHEDULED: <2026-10-02 Fri>
         (org-files-db-search-title)
         (expect scope :to-equal 'title)))
 
-    (it "ignores the option in the ad-hoc command"
-      (let ((org-files-db-search-live t))
-        (spy-on 'read-string :and-return-value "test")
-        (spy-on 'completing-read :and-call-fake
-                (lambda (_prompt table &rest _)
-                  (car (all-completions "" table))))
-        (spy-on 'org-files-db-search--input-occurrences :and-return-value
-                (list (org-files-db-search--make-occurrence
-                       :heading-id 1 :title "T" :file "/n/a.org" :field 'body
-                       :line 3 :snippet "x" :ranges nil)))
+    (it "follows the option in the ad-hoc command with its sources"
+      (let ((org-files-db-search-live t)
+            sources)
+        (spy-on 'read-string)
+        (spy-on 'org-files-db-search--read-live :and-call-fake
+                (lambda (_config)
+                  (setq sources org-files-db-search--sources)
+                  (org-files-db-search--make-occurrence
+                   :file "/n/a.org" :line 1 :byte-start 0)))
+        (spy-on 'org-files-db-search-open-occurrence)
         (org-files-db-search-ad-hoc '("/n/a.org"))
-        (expect 'read-string :to-have-been-called)))
+        (expect 'org-files-db-search--read-live :to-have-been-called)
+        (expect 'read-string :not :to-have-been-called)
+        (expect sources :to-equal '("/n/a.org"))))
 
     (it "shows candidates from the minimum input on, with the category"
       (let ((org-files-db-search-min-input 3)

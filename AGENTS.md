@@ -57,6 +57,9 @@ Emacs Lisp client for the `orgfdb` CLI of
   section Tests.
 - Update docs in the same change: `README.org` when user-facing behavior or claims change,
   `CHANGELOG.org` for user-visible changes.
+- Every user-visible change raises the version in `lisp/org-files-db.el` and `Eask`: the
+  minor version for additions and changes, the patch version for fixes only. Its
+  `CHANGELOG.org` entries go under a heading `* X.Y.Z` for that version.
 
 ## orgfdb seam
 
