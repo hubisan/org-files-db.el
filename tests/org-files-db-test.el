@@ -4490,7 +4490,10 @@ SCHEDULED: <2026-10-02 Fri>
               (let ((faces (delq nil
                                  (mapcar (lambda (overlay)
                                            (overlay-get overlay 'face))
-                                         (overlays-at (point)))))
+                                         (overlays-at
+                                          (save-excursion
+                                            (skip-chars-forward "* ")
+                                            (point))))))
                     (line (buffer-substring-no-properties
                            (line-beginning-position) (line-end-position))))
                 (if (memq 'org-files-db-outline-match faces)
@@ -4506,6 +4509,17 @@ SCHEDULED: <2026-10-02 Fri>
                                (string-match-p "Grandchild\\|Child two\\|Match in other" line))
                              plain)
                     :to-be nil))))
+
+      (it "leaves the stars of a matched headline without the match face"
+        (export '(8 9 11) nil)
+        (with-current-buffer "*org-files-db outline*"
+          (goto-char (point-min))
+          (let (stars)
+            (while (re-search-forward "^\\*+" nil t)
+              (dotimes (offset (- (match-end 0) (match-beginning 0)))
+                (dolist (overlay (overlays-at (+ (match-beginning 0) offset)))
+                  (push (overlay-get overlay 'face) stars))))
+            (expect (memq 'org-files-db-outline-match stars) :to-be nil))))
 
       (it "shows a read-only outline buffer that saves without faces"
         (export '(8 9 11) nil)
@@ -4537,6 +4551,7 @@ SCHEDULED: <2026-10-02 Fri>
                 :to-equal (expected "* [[file:@P@][Outline]]\n"))
         (with-current-buffer "*org-files-db outline*"
           (goto-char (point-min))
+          (skip-chars-forward "* ")
           (expect (cl-some (lambda (overlay)
                              (eq (overlay-get overlay 'face)
                                  'org-files-db-outline-match))
